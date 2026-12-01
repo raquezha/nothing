@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import vm from "node:vm";
 import {
   parseDesignLink,
   determineEvidenceStatus,
   parsePenpotUrl,
   validatePenpotSnapshot,
+  buildPenpotCaptureScript,
 } from "../dist/index.js";
 
 // 1. Cloud Penpot URL with board-id -> ready
@@ -96,5 +98,81 @@ assert.equal(invalidExtract.valid, false);
 const otherLink = parseDesignLink("https://example.com/design/123");
 assert.equal(otherLink.link.provider, "other");
 assert.equal(otherLink.status, "ambiguous");
+
+// 8. Slice 2: buildPenpotCaptureScript positive & negative
+assert.throws(() => buildPenpotCaptureScript("   "), /boardId is required/);
+
+const script = buildPenpotCaptureScript("board-99", {
+  renderedImage: ".workflow/tasks/local-1/evidence/home.png",
+});
+const mockBoard = {
+  id: "board-99",
+  name: "Home",
+  type: "board",
+  width: 390,
+  height: 844,
+  x: 0,
+  y: 0,
+  fills: [{ fillColor: "#f5f2f0", fillOpacity: 1 }],
+  flex: { dir: "column", rowGap: 12, topPadding: 16, rightPadding: 16, bottomPadding: 16, leftPadding: 16 },
+  children: [
+    {
+      id: "txt-1",
+      name: "Title",
+      type: "text",
+      width: 200,
+      height: 24,
+      x: 16,
+      y: 16,
+      characters: "Welcome",
+      fontFamily: "Inter",
+      fontSize: 20,
+      fontWeight: "600",
+      lineHeight: 28,
+      fills: [{ fillColor: "#121212", fillOpacity: 0.8 }],
+    },
+  ],
+};
+const mockContext = {
+  penpot: {
+    currentFile: { id: "file-123", revn: 7 },
+    currentPage: { id: "page-1" },
+    library: {
+      local: {
+        tokens: {
+          sets: [
+            {
+              tokens: [
+                {
+                  name: "surface.overlay",
+                  type: "color",
+                  value: "rgba(18, 18, 18, 0.16)",
+                  resolvedValue: "#121212",
+                },
+              ],
+            },
+          ],
+        },
+      },
+    },
+  },
+  penpotUtils: {
+    findShapeById: (id) => (id === "board-99" ? mockBoard : null),
+  },
+};
+const captured = vm.runInNewContext(script, mockContext);
+const validatedCapture = validatePenpotSnapshot(captured);
+assert.equal(validatedCapture.valid, true);
+assert.equal(captured.revn, 7);
+assert.equal(captured.tokens.alphaMismatches.length, 1);
+assert.equal(captured.warnings.length, 1);
+assert.equal(captured.extract.typography[0].text, "Welcome");
+
+// Negative: missing boardId in Penpot runtime throws NODE_NOT_FOUND
+const missingScript = buildPenpotCaptureScript("board-missing");
+assert.throws(
+  () => vm.runInNewContext(missingScript, mockContext),
+  /NODE_NOT_FOUND/
+);
 
 console.log("nodesign penpot test ok");

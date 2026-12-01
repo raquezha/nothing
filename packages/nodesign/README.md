@@ -91,6 +91,12 @@ Download frame screenshot / render asset to disk:
 nodesign extract "https://www.figma.com/design/KEY/FileTitle?node-id=1-2" --render --out ./renders
 ```
 
+### Penpot Snapshot Capture (via Penpot MCP)
+Penpot MCP requires an active, connected browser tab (`MCP -> Connect`). To capture a read-only board snapshot without mutating the design:
+1. Generate the read-only capture script with `buildPenpotCaptureScript("<board-id>")` and run it via Penpot MCP `execute_code`.
+2. Export the board PNG via Penpot MCP `export_shape` into `.workflow/tasks/<task-id>/evidence/<board>.png`.
+3. Save the JSON output as `.workflow/tasks/<task-id>/evidence/<board>.penpot-snapshot.json`.
+
 ### 3. Generate Design Grounding Manifest (Recommended for AI Agents)
 
 Generate a compact manifest that maps external design colors and hierarchy directly to existing local design tokens and reusable components:

@@ -55,7 +55,11 @@ export {
   rgbToHex,
 } from "./zeplin.js";
 export { resolveFigmaLink, parseFigmaUrl } from "./figma.js";
-export { parsePenpotUrl, validatePenpotSnapshot } from "./penpot.js";
+export {
+  parsePenpotUrl,
+  validatePenpotSnapshot,
+  buildPenpotCaptureScript,
+} from "./penpot.js";
 export {
   resolveCredential,
   resolveCredentials,
