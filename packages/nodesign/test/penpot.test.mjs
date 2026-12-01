@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import vm from "node:vm";
 import {
   parseDesignLink,
@@ -6,6 +9,10 @@ import {
   parsePenpotUrl,
   validatePenpotSnapshot,
   buildPenpotCaptureScript,
+  resolvePenpotSnapshot,
+  penpotSnapshotToUiProperties,
+  verifyUiProperties,
+  run,
 } from "../dist/index.js";
 
 // 1. Cloud Penpot URL with board-id -> ready
@@ -174,5 +181,69 @@ assert.throws(
   () => vm.runInNewContext(missingScript, mockContext),
   /NODE_NOT_FOUND/
 );
+
+// 9. Slice 3: resolvePenpotSnapshot, penpotSnapshotToUiProperties, and CLI extract
+const tmpDir = mkdtempSync(path.join(tmpdir(), "nodesign-penpot-s3-"));
+try {
+  const snapFile = path.join(tmpDir, "quick-card.penpot-snapshot.json");
+  const snapPayload = {
+    ...captured,
+    tokens: {
+      ...captured.tokens,
+      missingStringTokens: ["fonts/family/sans"],
+    },
+  };
+  writeFileSync(snapFile, JSON.stringify(snapPayload, null, 2));
+
+  const resolved = resolvePenpotSnapshot(snapFile);
+  assert.equal(resolved.status, "SUCCESS");
+  assert.equal(resolved.name, "Home");
+  assert.ok(resolved.warnings?.some((w) => w.includes("alpha")));
+  assert.ok(resolved.warnings?.some((w) => w.includes("string token")));
+
+  const uiProps = penpotSnapshotToUiProperties(snapPayload);
+  assert.ok(uiProps.some((p) => p.property === "dimensions" && p.expected === "390x844"));
+  assert.ok(uiProps.some((p) => p.property === "backgroundColor" && p.expected === "#F5F2F0"));
+  const propResult = verifyUiProperties(
+    uiProps.map((p) => ({ ...p, actual: p.expected }))
+  );
+  assert.equal(propResult.passed, true);
+
+  // CLI extract --manifest --json
+  const logs = [];
+  const origLog = console.log;
+  console.log = (msg) => logs.push(String(msg));
+  try {
+    await run(["node", "nodesign", "extract", snapFile, "--manifest", "--json", "--path", tmpDir]);
+  } finally {
+    console.log = origLog;
+  }
+  const manifestOut = JSON.parse(logs.join("\n"));
+  assert.equal(manifestOut.screenName, "Home");
+  assert.ok(Array.isArray(manifestOut.blueprint));
+
+  // Negative: missing & corrupt snapshot
+  const missingRes = resolvePenpotSnapshot(path.join(tmpDir, "missing.penpot-snapshot.json"));
+  assert.equal(missingRes.status, "NODE_NOT_FOUND");
+
+  const corruptFile = path.join(tmpDir, "corrupt.penpot-snapshot.json");
+  writeFileSync(corruptFile, "{not-json");
+  const corruptRes = resolvePenpotSnapshot(corruptFile);
+  assert.equal(corruptRes.status, "AMBIGUOUS_URL");
+
+  const errLogs = [];
+  const origErr = console.error;
+  console.error = (msg) => errLogs.push(String(msg));
+  const prevExit = process.exitCode;
+  try {
+    await run(["node", "nodesign", "extract", corruptFile, "--manifest"]);
+    assert.equal(process.exitCode, 1);
+  } finally {
+    process.exitCode = prevExit;
+    console.error = origErr;
+  }
+} finally {
+  rmSync(tmpDir, { recursive: true, force: true });
+}
 
 console.log("nodesign penpot test ok");

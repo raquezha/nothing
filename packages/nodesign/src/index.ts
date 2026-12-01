@@ -59,6 +59,8 @@ export {
   parsePenpotUrl,
   validatePenpotSnapshot,
   buildPenpotCaptureScript,
+  resolvePenpotSnapshot,
+  penpotSnapshotToUiProperties,
 } from "./penpot.js";
 export {
   resolveCredential,

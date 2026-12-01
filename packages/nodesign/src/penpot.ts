@@ -1,4 +1,6 @@
-import type { ProviderStatus } from "./types.js";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import type { ProviderStatus, UiPropertyInput } from "./types.js";
 import type { FigmaExtractSpec } from "./figma/types.js";
 
 export interface PenpotTokenSummary {
@@ -258,4 +260,145 @@ export function buildPenpotCaptureScript(
     warnings,
   };
 })()`;
+}
+
+export function resolvePenpotSnapshot(
+  urlOrPath: string,
+  baseDir = process.cwd()
+): PenpotResolutionResult {
+  const parsed = parsePenpotUrl(urlOrPath);
+  if (!parsed.isPenpot) {
+    return {
+      status: "AMBIGUOUS_URL",
+      normalizedStatus: "AMBIGUOUS_URL",
+      url: urlOrPath,
+      errorDescription: "Unrecognized Penpot URL or snapshot path.",
+    };
+  }
+
+  if (!parsed.isSnapshotPath) {
+    return {
+      status: "API_UNAVAILABLE",
+      normalizedStatus: "API_UNAVAILABLE",
+      url: urlOrPath,
+      fileId: parsed.fileId,
+      pageId: parsed.pageId,
+      boardId: parsed.boardId,
+      errorDescription:
+        "Live Penpot URL extraction requires a local .penpot-snapshot.json captured via Penpot MCP.",
+    };
+  }
+
+  const resolvedPath = path.isAbsolute(urlOrPath)
+    ? urlOrPath
+    : path.resolve(baseDir, urlOrPath);
+  if (!existsSync(resolvedPath)) {
+    return {
+      status: "NODE_NOT_FOUND",
+      normalizedStatus: "NODE_NOT_FOUND",
+      url: urlOrPath,
+      errorDescription: `Penpot snapshot file not found: ${resolvedPath}`,
+    };
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(resolvedPath, "utf8"));
+  } catch (err) {
+    return {
+      status: "AMBIGUOUS_URL",
+      normalizedStatus: "AMBIGUOUS_URL",
+      url: urlOrPath,
+      errorDescription: `Invalid JSON in Penpot snapshot: ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    };
+  }
+
+  const validated = validatePenpotSnapshot(raw);
+  if (!validated.valid) {
+    return {
+      status: "AMBIGUOUS_URL",
+      normalizedStatus: "AMBIGUOUS_URL",
+      url: urlOrPath,
+      errorDescription: validated.error,
+    };
+  }
+
+  const snap = validated.snapshot;
+  const warnings = [...(snap.warnings || [])];
+  if (
+    snap.tokens?.alphaMismatches?.length &&
+    !warnings.some((w) => w.includes("alpha"))
+  ) {
+    warnings.push(
+      `${snap.tokens.alphaMismatches.length} color token(s) have alpha in raw value omitted from resolvedValue.`
+    );
+  }
+  if (snap.tokens?.missingStringTokens?.length) {
+    warnings.push(
+      `${snap.tokens.missingStringTokens.length} string token(s) absent from Penpot token catalog.`
+    );
+  }
+
+  return {
+    status: "SUCCESS",
+    normalizedStatus: "SUCCESS",
+    url: urlOrPath,
+    fileId: snap.fileId,
+    pageId: snap.pageId,
+    boardId: snap.boardId,
+    revn: snap.revn,
+    name: snap.name || snap.boardId,
+    extract: snap.extract,
+    renderedImage: snap.renderedImage,
+    warnings: warnings.length ? warnings : undefined,
+    note: warnings.length ? warnings.join(" ") : undefined,
+  };
+}
+
+export function penpotSnapshotToUiProperties(
+  snapshot: PenpotSnapshot
+): UiPropertyInput[] {
+  const props: UiPropertyInput[] = [];
+  const { layout, colors, typography } = snapshot.extract;
+
+  if (layout.width !== undefined && layout.height !== undefined) {
+    props.push({
+      property: "dimensions",
+      expected: `${layout.width}x${layout.height}`,
+    });
+  }
+  if (layout.gap !== undefined) {
+    props.push({ property: "spacing", expected: `${layout.gap}dp` });
+  }
+  if (layout.padding) {
+    const p = layout.padding;
+    props.push({
+      property: "padding",
+      expected: `${p.top ?? 0},${p.right ?? 0},${p.bottom ?? 0},${p.left ?? 0}`,
+    });
+  }
+  if (colors[0]?.hex) {
+    props.push({ property: "backgroundColor", expected: colors[0].hex });
+  }
+  const firstText = typography[0];
+  if (firstText) {
+    if (firstText.fontSize !== undefined) {
+      props.push({ property: "textSize", expected: `${firstText.fontSize}sp` });
+    }
+    if (firstText.fontFamily) {
+      props.push({ property: "fontFamily", expected: firstText.fontFamily });
+    }
+    if (firstText.fontWeight !== undefined) {
+      props.push({
+        property: "fontWeight",
+        expected: String(firstText.fontWeight),
+      });
+    }
+    if (firstText.color) {
+      props.push({ property: "textColor", expected: firstText.color });
+    }
+  }
+  return props;
 }
