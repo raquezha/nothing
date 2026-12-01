@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import {
+  parseDesignLink,
+  determineEvidenceStatus,
+  parsePenpotUrl,
+  validatePenpotSnapshot,
+} from "../dist/index.js";
+
+// 1. Cloud Penpot URL with board-id -> ready
+const cloudBoardUrl =
+  "https://design.penpot.app/#/workspace/proj-1/file-123?page-id=page-1&board-id=board-99";
+const parsedCloud = parsePenpotUrl(cloudBoardUrl);
+assert.equal(parsedCloud.isPenpot, true);
+assert.equal(parsedCloud.fileId, "file-123");
+assert.equal(parsedCloud.pageId, "page-1");
+assert.equal(parsedCloud.boardId, "board-99");
+
+const linkCloud = parseDesignLink(cloudBoardUrl);
+assert.equal(linkCloud.link.provider, "penpot");
+assert.equal(linkCloud.status, "ready");
+
+// 2. Self-hosted Penpot URL with board-id -> ready
+const selfHostedBoardUrl =
+  "https://penpot.internal.example/#/workspace/proj-2/file-456?board-id=board-77";
+const linkSelfHosted = parseDesignLink(selfHostedBoardUrl);
+assert.equal(linkSelfHosted.link.provider, "penpot");
+assert.equal(linkSelfHosted.status, "ready");
+
+// 3. Local snapshot path -> ready
+const snapshotPath = ".workflow/tasks/local-1/evidence/home.penpot-snapshot.json";
+const linkSnapshot = parseDesignLink(snapshotPath);
+assert.equal(linkSnapshot.link.provider, "penpot");
+assert.equal(linkSnapshot.status, "ready");
+
+// 4. Negative: File-only Penpot URL without board-id -> ambiguous
+const fileOnlyUrl = "https://design.penpot.app/#/workspace/proj-1/file-123";
+const linkFileOnly = parseDesignLink(fileOnlyUrl);
+assert.equal(linkFileOnly.link.provider, "penpot");
+assert.equal(linkFileOnly.status, "ambiguous");
+
+// 5. determineEvidenceStatus: ready only with board-level link + SUCCESS resolution
+assert.equal(
+  determineEvidenceStatus([linkCloud.link], true, [], [], [
+    {
+      status: "SUCCESS",
+      normalizedStatus: "SUCCESS",
+      url: cloudBoardUrl,
+      fileId: "file-123",
+      boardId: "board-99",
+    },
+  ]),
+  "ready"
+);
+
+assert.equal(
+  determineEvidenceStatus([linkFileOnly.link], true, [], [], [
+    {
+      status: "SUCCESS",
+      normalizedStatus: "SUCCESS",
+      url: fileOnlyUrl,
+      fileId: "file-123",
+    },
+  ]),
+  "ambiguous"
+);
+
+// 6. validatePenpotSnapshot positive & negative
+const validSnapshot = validatePenpotSnapshot({
+  fileId: "file-123",
+  boardId: "board-99",
+  revn: 42,
+  name: "Home",
+  extract: {
+    colors: [{ hex: "#F5F2F0" }],
+    typography: [],
+    layout: { width: 390, height: 844 },
+    hierarchy: [{ name: "Home", type: "board" }],
+  },
+});
+assert.equal(validSnapshot.valid, true);
+
+const missingBoard = validatePenpotSnapshot({
+  fileId: "file-123",
+  extract: { colors: [], typography: [], layout: {}, hierarchy: [] },
+});
+assert.equal(missingBoard.valid, false);
+
+const invalidExtract = validatePenpotSnapshot({
+  fileId: "file-123",
+  boardId: "board-99",
+  extract: { colors: "bad" },
+});
+assert.equal(invalidExtract.valid, false);
+
+// 7. Regression: unrelated URL stays "other" / "ambiguous"
+const otherLink = parseDesignLink("https://example.com/design/123");
+assert.equal(otherLink.link.provider, "other");
+assert.equal(otherLink.status, "ambiguous");
+
+console.log("nodesign penpot test ok");

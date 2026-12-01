@@ -16,7 +16,7 @@
   ],
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node test/android.test.mjs && node test/auth.test.mjs && node test/cli.test.mjs && node test/nodesign.test.mjs && node test/jira.test.mjs && node test/zeplin.test.mjs && node test/figma.test.mjs && node test/properties.test.mjs && node test/manifest.test.mjs && node test/matcher.test.mjs && node test/update.test.mjs && node test/skills.test.mjs",
+    "test": "npm run build && node test/android.test.mjs && node test/auth.test.mjs && node test/cli.test.mjs && node test/nodesign.test.mjs && node test/jira.test.mjs && node test/zeplin.test.mjs && node test/figma.test.mjs && node test/penpot.test.mjs && node test/properties.test.mjs && node test/manifest.test.mjs && node test/matcher.test.mjs && node test/update.test.mjs && node test/skills.test.mjs",
     "prepare": "npm run build"
   },
   "keywords": [

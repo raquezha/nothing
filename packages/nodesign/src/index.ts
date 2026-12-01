@@ -24,6 +24,12 @@ export type {
 } from "./zeplin.js";
 
 export type { FigmaErrorStatus, FigmaResolutionResult } from "./figma.js";
+export type {
+  PenpotTokenSummary,
+  PenpotSnapshot,
+  PenpotResolutionResult,
+  ParsedPenpotUrl,
+} from "./penpot.js";
 
 export {
   inspectAndroidProject,
@@ -49,6 +55,7 @@ export {
   rgbToHex,
 } from "./zeplin.js";
 export { resolveFigmaLink, parseFigmaUrl } from "./figma.js";
+export { parsePenpotUrl, validatePenpotSnapshot } from "./penpot.js";
 export {
   resolveCredential,
   resolveCredentials,
