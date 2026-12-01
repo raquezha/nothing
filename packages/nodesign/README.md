@@ -221,7 +221,7 @@ Flags:
 Show active credential sources and validate reachability (`valid`, `invalid`, `unreachable`).
 
 ### `extract`
-Extract design specs from a Figma or Zeplin URL or URI (`zpl://`).
+Extract design specs from a Figma or Zeplin URL, URI (`zpl://`), or local `.penpot-snapshot.json` file.
 
 Flags:
 - `--manifest` output compact grounding manifest (mapped local tokens + blueprint)
@@ -232,7 +232,7 @@ Flags:
 - `--out <dir>` target output directory for renders/assets
 
 ### `preflight` (RPIV Integration)
-Inspect project directory and design evidence for RPIV workflow gates.
+Inspect project directory and design evidence for RPIV workflow gates. Penpot board URLs resolve against `.penpot-snapshot.json` files in `.workflow/tasks/<task-id>/evidence/`.
 
 ```bash
 nodesign preflight --path . --task github:101
