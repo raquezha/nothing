@@ -1,8 +1,12 @@
 # @raquezha/nocapture
 
-![nocapture showcase](assets/showcase.gif)
+https://github.com/user-attachments/assets/410ceb8a-5032-4526-be68-23278cf1aa21
 
-> **60fps terminal zoom + typing** rendered deterministically from [examples/terminal-zoom-typing.html](examples/terminal-zoom-typing.html) using `nocapture video` ([MP4 version](assets/showcase.mp4)).
+> **60fps terminal zoom + typing** rendered deterministically from [examples/terminal-zoom-typing.html](examples/terminal-zoom-typing.html) using `nocapture video` ([local MP4](assets/showcase.mp4) · [GIF version](assets/showcase.gif)).
+
+https://github.com/user-attachments/assets/ede84c80-40c4-44ae-8d13-5913d51f63c4
+
+> **60fps terminal demo with audio** compiled from plain HTML using `nocapture video --audio`. Unmute to hear the keystrokes, the click, and the swooshes (Mechvibes CherryMX Blue pack, MIT).
 
 Deterministic local media rendering and validation (**PNG**, **SVG**, **MP4**, and **GIF**) for writers and developers who want to focus on ideas and let AI agents handle deterministic captures.
 
