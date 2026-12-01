@@ -205,6 +205,19 @@ try {
   const uiProps = penpotSnapshotToUiProperties(snapPayload);
   assert.ok(uiProps.some((p) => p.property === "dimensions" && p.expected === "390x844"));
   assert.ok(uiProps.some((p) => p.property === "backgroundColor" && p.expected === "#F5F2F0"));
+
+  // Regression: transparent root board must not emit child color as backgroundColor
+  const transparentProps = penpotSnapshotToUiProperties({
+    ...snapPayload,
+    extract: {
+      ...snapPayload.extract,
+      hierarchy: [{ name: "TransparentBoard", type: "board", layout: { width: 100, height: 100 } }],
+    },
+  });
+  assert.equal(
+    transparentProps.some((p) => p.property === "backgroundColor"),
+    false
+  );
   const propResult = verifyUiProperties(
     uiProps.map((p) => ({ ...p, actual: p.expected }))
   );

@@ -174,6 +174,10 @@ export async function handleExtractCommand(
     console.log(`- **Provider**: ${parsed.link.provider}`);
     console.log(`- **URL**: ${parsed.link.url}`);
     console.log(`- **Status**: ${providerResult?.status || parsed.status}`);
+    if (penpot?.warnings?.length) {
+      console.log("\n## Warnings");
+      for (const w of penpot.warnings) console.log(`- ${w}`);
+    }
     if (hierarchy.length) {
       console.log("\n## UI Blueprint\n```text");
       for (const line of formatTreeBlueprint(hierarchy, 0)) console.log(line);

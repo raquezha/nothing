@@ -379,8 +379,9 @@ export function penpotSnapshotToUiProperties(
       expected: `${p.top ?? 0},${p.right ?? 0},${p.bottom ?? 0},${p.left ?? 0}`,
     });
   }
-  if (colors[0]?.hex) {
-    props.push({ property: "backgroundColor", expected: colors[0].hex });
+  const rootColor = snapshot.extract.hierarchy[0]?.color;
+  if (rootColor) {
+    props.push({ property: "backgroundColor", expected: rootColor });
   }
   const firstText = typography[0];
   if (firstText) {

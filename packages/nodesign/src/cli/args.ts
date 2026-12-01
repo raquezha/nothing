@@ -38,7 +38,7 @@ Options:
   --out         Output directory for rendered assets
   --path        Project root to inspect (default: cwd)
   --task        Task identifier for the brief
-  --url         Design URL (Figma, Zeplin)
+  --url         Design URL or Penpot snapshot (Figma, Zeplin, Penpot)
   --provider    Auth provider (figma, zeplin)
   --token       Personal access token for non-interactive auth
   --help        Show this help
