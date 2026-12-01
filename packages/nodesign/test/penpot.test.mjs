@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import vm from "node:vm";
@@ -242,6 +243,55 @@ try {
     process.exitCode = prevExit;
     console.error = origErr;
   }
+
+  // 10. Slice 4: nodesign preflight integration
+  const preflightRepo = path.join(tmpDir, "compose-repo");
+  mkdirSync(path.join(preflightRepo, "app"), { recursive: true });
+  writeFileSync(
+    path.join(preflightRepo, "app", "build.gradle.kts"),
+    'dependencies { implementation("androidx.compose.ui:ui:1.0.0") }'
+  );
+  const taskEvidenceDir = path.join(
+    preflightRepo,
+    ".workflow",
+    "tasks",
+    "local-1",
+    "evidence"
+  );
+  mkdirSync(taskEvidenceDir, { recursive: true });
+  writeFileSync(
+    path.join(preflightRepo, ".workflow", "active.json"),
+    JSON.stringify({ taskPath: ".workflow/tasks/local-1" })
+  );
+
+  // Negative: file-only Penpot URL without snapshot -> ambiguous
+  const runPreflight = (extraArgs) => {
+    const res = spawnSync(
+      "node",
+      ["bin/nodesign.js", "preflight", "--json", "--path", preflightRepo, ...extraArgs],
+      { encoding: "utf8" }
+    );
+    assert.equal(res.status, 0, res.stderr);
+    return JSON.parse(res.stdout);
+  };
+
+  const fileOnlyBrief = runPreflight(["--url", fileOnlyUrl]);
+  assert.equal(fileOnlyBrief.preflight.evidenceStatus, "ambiguous");
+
+  const missingSnapBrief = runPreflight(["--url", cloudBoardUrl]);
+  assert.equal(missingSnapBrief.preflight.evidenceStatus, "ambiguous");
+
+  // Positive: snapshot in .workflow/tasks/local-1/evidence/ -> ready
+  writeFileSync(
+    path.join(taskEvidenceDir, "home.penpot-snapshot.json"),
+    JSON.stringify(snapPayload, null, 2)
+  );
+  const readyBrief = runPreflight([]);
+  assert.equal(readyBrief.preflight.evidenceStatus, "ready");
+  assert.equal(readyBrief.preflight.resolvedPenpot?.[0]?.status, "SUCCESS");
+
+  const urlMatchedBrief = runPreflight(["--url", cloudBoardUrl]);
+  assert.equal(urlMatchedBrief.preflight.evidenceStatus, "ready");
 } finally {
   rmSync(tmpDir, { recursive: true, force: true });
 }
