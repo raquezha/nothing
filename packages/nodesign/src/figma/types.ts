@@ -31,6 +31,7 @@ export interface FigmaLayoutSpec {
   x?: number;
   y?: number;
   direction?: string;
+  reverse?: boolean;
   gap?: number;
   padding?: { top?: number; right?: number; bottom?: number; left?: number };
 }

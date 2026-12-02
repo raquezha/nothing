@@ -182,7 +182,7 @@ export function nodeToCompose(
       nodeToCompose(c, indent + 1, context, rootScreenName)
     )
     .join("\n");
-  return `${pad}// ${name}\n${pad}${container}(\n${pad}    modifier = Modifier${sizeModifier}${bg}${alphaMod}${paddingMod}${gapArrangement}\n${pad}) {\n${
+  return `${pad}// ${name}\n${pad}${container}(\n${pad}    modifier = Modifier${sizeModifier}${alphaMod}${bg}${paddingMod}${gapArrangement}\n${pad}) {\n${
     inner ? `${inner}\n` : ""
   }${pad}}`;
 }

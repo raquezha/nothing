@@ -129,11 +129,64 @@ function validateHierarchyNodes(nodes: unknown[]): { valid: boolean; error?: str
       };
     }
     const n = node as Record<string, unknown>;
-    if (typeof n.name !== "string") {
+    if (typeof n.name !== "string" || !n.name.trim()) {
       return {
         valid: false,
-        error: "Penpot snapshot node missing name.",
+        error: "Penpot snapshot node missing or invalid string name.",
       };
+    }
+    if (n.color !== undefined && typeof n.color !== "string") {
+      return {
+        valid: false,
+        error: `Penpot snapshot node '${n.name}' has invalid non-string color.`,
+      };
+    }
+    if (n.text !== undefined && typeof n.text !== "string") {
+      return {
+        valid: false,
+        error: `Penpot snapshot node '${n.name}' has invalid non-string text.`,
+      };
+    }
+    if (n.type !== undefined && typeof n.type !== "string") {
+      return {
+        valid: false,
+        error: `Penpot snapshot node '${n.name}' has invalid non-string type.`,
+      };
+    }
+    if (n.opacity !== undefined && typeof n.opacity !== "number") {
+      return {
+        valid: false,
+        error: `Penpot snapshot node '${n.name}' has invalid non-numeric opacity.`,
+      };
+    }
+    if (n.layout !== undefined) {
+      if (!n.layout || typeof n.layout !== "object" || Array.isArray(n.layout)) {
+        return {
+          valid: false,
+          error: `Penpot snapshot node '${n.name}' has invalid layout object.`,
+        };
+      }
+      const l = n.layout as Record<string, unknown>;
+      if (l.direction !== undefined && typeof l.direction !== "string") {
+        return {
+          valid: false,
+          error: `Penpot snapshot node '${n.name}' layout.direction must be a string.`,
+        };
+      }
+      if (l.reverse !== undefined && typeof l.reverse !== "boolean") {
+        return {
+          valid: false,
+          error: `Penpot snapshot node '${n.name}' layout.reverse must be a boolean.`,
+        };
+      }
+      for (const prop of ["width", "height", "x", "y", "gap"]) {
+        if (l[prop] !== undefined && typeof l[prop] !== "number") {
+          return {
+            valid: false,
+            error: `Penpot snapshot node '${n.name}' layout.${prop} must be a number.`,
+          };
+        }
+      }
     }
     if (n.children !== undefined) {
       if (!Array.isArray(n.children)) {
@@ -194,18 +247,56 @@ export function validatePenpotSnapshot(
     return { valid: false, error: hierarchyRes.error! };
   }
 
-  if (extract.colors.some((c) => !c || (typeof c !== "string" && (typeof c !== "object" || Array.isArray(c))))) {
-    return {
-      valid: false,
-      error: "Penpot snapshot extract.colors contains invalid color entries.",
-    };
+  for (const c of extract.colors) {
+    if (!c) {
+      return {
+        valid: false,
+        error: "Penpot snapshot extract.colors contains null or empty color entries.",
+      };
+    }
+    if (typeof c === "string") {
+      if (!c.trim()) {
+        return {
+          valid: false,
+          error: "Penpot snapshot extract.colors contains empty color string.",
+        };
+      }
+    } else if (typeof c === "object" && !Array.isArray(c)) {
+      const co = c as Record<string, unknown>;
+      if (typeof co.hex !== "string" || !co.hex.trim()) {
+        return {
+          valid: false,
+          error: "Penpot snapshot extract.colors object missing required string 'hex'.",
+        };
+      }
+    } else {
+      return {
+        valid: false,
+        error: "Penpot snapshot extract.colors contains invalid color entry.",
+      };
+    }
   }
 
-  if (extract.typography.some((t) => !t || typeof t !== "object" || Array.isArray(t))) {
-    return {
-      valid: false,
-      error: "Penpot snapshot extract.typography contains invalid typography entries.",
-    };
+  for (const t of extract.typography) {
+    if (!t || typeof t !== "object" || Array.isArray(t)) {
+      return {
+        valid: false,
+        error: "Penpot snapshot extract.typography contains invalid typography entries.",
+      };
+    }
+    const to = t as Record<string, unknown>;
+    if (to.fontSize !== undefined && typeof to.fontSize !== "number") {
+      return {
+        valid: false,
+        error: "Penpot snapshot extract.typography fontSize must be a number.",
+      };
+    }
+    if (to.color !== undefined && typeof to.color !== "string") {
+      return {
+        valid: false,
+        error: "Penpot snapshot extract.typography color must be a string.",
+      };
+    }
   }
 
   if (obj.warnings !== undefined && (!Array.isArray(obj.warnings) || obj.warnings.some((w) => typeof w !== "string"))) {

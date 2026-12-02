@@ -100,28 +100,32 @@ export function resolvePenpotLinks(
       }
 
       if (candidates.length > 0) {
-        // Sort by revn descending, latest first
-        candidates.sort((a, b) => (b.res.revn ?? 0) - (a.res.revn ?? 0));
-        const best = candidates[0];
-        const rel = path.relative(baseDir, best.snapPath);
-
         const revns = new Set(
           candidates.map((c) => c.res.revn).filter((r) => r !== undefined)
         );
         const hasConflictingRevisions = revns.size > 1;
-        const extraWarnings = hasConflictingRevisions
-          ? [
-              `Conflicting snapshot revisions found for board ${
-                parsed.boardId
-              } (${Array.from(revns).join(
-                ", "
-              )}); freshness cannot be guaranteed.`,
-            ]
-          : [];
-        const mergedWarnings = [
-          ...(best.res.warnings || []),
-          ...extraWarnings,
-        ];
+
+        if (hasConflictingRevisions) {
+          results.push({
+            status: "AMBIGUOUS_URL",
+            normalizedStatus: "AMBIGUOUS_URL",
+            url: link.url,
+            fileId: parsed.fileId,
+            pageId: parsed.pageId,
+            boardId: parsed.boardId,
+            errorDescription: `Conflicting snapshot revisions found for board ${
+              parsed.boardId
+            } (${Array.from(revns).join(
+              ", "
+            )}). Disambiguate by removing stale snapshots or providing an explicit snapshot path.`,
+          });
+          continue;
+        }
+
+        // Sort by revn descending, latest first
+        candidates.sort((a, b) => (b.res.revn ?? 0) - (a.res.revn ?? 0));
+        const best = candidates[0];
+        const rel = path.relative(baseDir, best.snapPath);
 
         const notes = [
           best.res.note,
@@ -129,13 +133,11 @@ export function resolvePenpotLinks(
           candidates.length > 1
             ? `Multiple matching snapshots found (${candidates.length}); selected latest revn ${best.res.revn ?? "unknown"}.`
             : undefined,
-          ...extraWarnings,
         ].filter(Boolean);
 
         results.push({
           ...best.res,
           url: link.url,
-          warnings: mergedWarnings.length ? mergedWarnings : undefined,
           note: notes.join(" "),
         });
         continue;

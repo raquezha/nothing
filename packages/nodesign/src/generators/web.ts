@@ -38,17 +38,19 @@ export function nodeToReact(node: UnifiedNode, indent = 1): string {
     const fontStyle = node.font?.fontSize
       ? ` text-[${node.font.fontSize}px]`
       : "";
-    const colorStyle = node.color ? ` style={{ color: '${node.color}' }}` : "";
-    return `${pad}<span className="${fontStyle.trim()}"${colorStyle}>${escapeHtml(
+    const inlineStyles: string[] = [];
+    if (node.color) inlineStyles.push(`color: '${node.color}'`);
+    if (node.opacity !== undefined && node.opacity !== 1)
+      inlineStyles.push(`opacity: ${node.opacity}`);
+    const styleAttr = inlineStyles.length
+      ? ` style={{ ${inlineStyles.join(", ")} }}`
+      : "";
+    return `${pad}<span className="${fontStyle.trim()}"${styleAttr}>${escapeHtml(
       node.text
     )}</span>`;
   }
 
-  const orderedChildren =
-    node.layout?.reverse && children.length > 1
-      ? [...children].reverse()
-      : children;
-  const inner = orderedChildren
+  const inner = children
     .map((c: UnifiedNode) => nodeToReact(c, indent + 1))
     .join("\n");
   return `${pad}<div className="flex ${styles.join(" ")}"${styleAttr}>\n${
@@ -94,16 +96,14 @@ export function nodeToHtml(node: UnifiedNode, indent = 1): string {
     if (node.font?.fontWeight)
       fontStyles.push(`font-weight: ${node.font.fontWeight}`);
     if (node.color) fontStyles.push(`color: ${node.color}`);
+    if (node.opacity !== undefined && node.opacity !== 1)
+      fontStyles.push(`opacity: ${node.opacity}`);
     return `${pad}<span style="${fontStyles.join("; ")}">${escapeHtml(
       node.text
     )}</span>`;
   }
 
-  const orderedChildren =
-    node.layout?.reverse && children.length > 1
-      ? [...children].reverse()
-      : children;
-  const inner = orderedChildren
+  const inner = children
     .map((c: UnifiedNode) => nodeToHtml(c, indent + 1))
     .join("\n");
   return `${pad}<div style="${styles.join("; ")}">\n${

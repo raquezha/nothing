@@ -165,10 +165,28 @@ assert.equal(
   validatePenpotSnapshot({
     fileId: "file-123",
     boardId: "board-99",
-    extract: { colors: [], typography: [], layout: {}, hierarchy: [{ name: "root" }] },
-    tokens: "not-an-object",
+    extract: { colors: [{}], typography: [], layout: {}, hierarchy: [{ name: "root" }] },
   }).valid,
-  false
+  false,
+  "color object missing hex must be rejected"
+);
+assert.equal(
+  validatePenpotSnapshot({
+    fileId: "file-123",
+    boardId: "board-99",
+    extract: { colors: [], typography: [], layout: {}, hierarchy: [{ name: "root", color: 12 }] },
+  }).valid,
+  false,
+  "numeric node color must be rejected"
+);
+assert.equal(
+  validatePenpotSnapshot({
+    fileId: "file-123",
+    boardId: "board-99",
+    extract: { colors: [], typography: [], layout: {}, hierarchy: [{ name: "root", opacity: "half" }] },
+  }).valid,
+  false,
+  "non-numeric node opacity must be rejected"
 );
 
 // 7. Regression: unrelated URL stays "other" / "ambiguous"
@@ -294,6 +312,19 @@ assert.equal(rowCaptured.extract.hierarchy[0].color, "#12121229");
 const rowSnippet = generateCodeSnippet(rowCaptured.extract.hierarchy, "compose", "RowCard");
 assert.ok(rowSnippet.includes("Row("), "Row flex direction should generate Compose Row");
 assert.ok(rowSnippet.includes(".alpha(0.9f)"), "Node opacity should generate alpha modifier in Compose");
+assert.ok(
+  rowSnippet.indexOf(".alpha(0.9f)") < rowSnippet.indexOf(".background("),
+  "Compose .alpha() must be chained before .background() so background is drawn with alpha"
+);
+
+// Text node with opacity in React and HTML
+const textOpacityTree = [
+  { name: "OpacityText", type: "text", text: "Faded Text", opacity: 0.5, color: "#121212" },
+];
+const textReact = generateCodeSnippet(textOpacityTree, "react", "TextScreen");
+assert.ok(textReact.includes("opacity: 0.5"), "React text node must render opacity style");
+const textHtml = generateCodeSnippet(textOpacityTree, "html", "TextScreen");
+assert.ok(textHtml.includes("opacity: 0.5"), "HTML text node must render opacity style");
 
 // Reverse flex layout: children rendered reversed in Compose, React, and HTML
 const reverseBoard = {
@@ -317,8 +348,10 @@ const secondIdx = revCompose.indexOf("SecondChild");
 assert.ok(secondIdx < firstIdx, "Reverse layout should render SecondChild before FirstChild in Compose");
 const revReact = generateCodeSnippet(revCaptured.extract.hierarchy, "react", "RevScreen");
 assert.ok(revReact.includes("flex-row-reverse"), "Reverse layout should generate flex-row-reverse in React");
+assert.ok(revReact.indexOf("A") < revReact.indexOf("B"), "DOM order in React should preserve source order for flex-direction reverse");
 const revHtml = generateCodeSnippet(revCaptured.extract.hierarchy, "html", "RevScreen");
 assert.ok(revHtml.includes("row-reverse"), "Reverse layout should generate row-reverse in HTML");
+assert.ok(revHtml.indexOf("A") < revHtml.indexOf("B"), "DOM order in HTML should preserve source order for flex-direction reverse");
 
 const rowUiProps = penpotSnapshotToUiProperties(rowCaptured);
 assert.ok(rowUiProps.some((p) => p.property === "backgroundColor" && p.expected === "#12121229"));
@@ -516,17 +549,27 @@ try {
       revn: 10,
     })
   );
+  // Resolver: conflicting revisions return AMBIGUOUS_URL
   const matchedMulti = resolvePenpotLinks(
     [{ provider: "penpot", url: "https://design.penpot.app/#/workspace/p/file-A?board-id=board-X" }],
     tmpDir,
     tmpDir
   );
-  assert.equal(matchedMulti[0]?.status, "SUCCESS");
-  assert.equal(matchedMulti[0]?.revn, 10);
+  assert.equal(matchedMulti[0]?.status, "AMBIGUOUS_URL");
   assert.ok(
-    matchedMulti[0]?.warnings?.some((w) => w.includes("Conflicting snapshot revisions")),
-    "Conflicting revisions should emit warning"
+    matchedMulti[0]?.errorDescription?.includes("Conflicting snapshot revisions"),
+    "Conflicting revisions should return ambiguous status with description"
   );
+
+  // Removing older conflicting revision resolves cleanly to SUCCESS with latest revision
+  rmSync(snapV1, { force: true });
+  const matchedSingle = resolvePenpotLinks(
+    [{ provider: "penpot", url: "https://design.penpot.app/#/workspace/p/file-A?board-id=board-X" }],
+    tmpDir,
+    tmpDir
+  );
+  assert.equal(matchedSingle[0]?.status, "SUCCESS");
+  assert.equal(matchedSingle[0]?.revn, 10);
 
   const mismatchedFile = resolvePenpotLinks(
     [{ provider: "penpot", url: "https://design.penpot.app/#/workspace/p/file-B?board-id=board-X" }],
