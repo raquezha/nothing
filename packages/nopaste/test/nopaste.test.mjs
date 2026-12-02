@@ -110,6 +110,12 @@ test("SSH status reports a missing clipboard tunnel", async () => {
   const pi = { registerCommand: (name, options) => commands.set(name, options.handler), registerShortcut: () => {}, on: () => {} };
   extension(pi);
   const original = process.env.SSH_CONNECTION;
+  const originalSocket = process.env.NOPASTE_SOCKET;
+  const originalToken = process.env.NOPASTE_TOKEN;
+  const originalConfig = process.env.NOPASTE_CONFIG_PATH;
+  delete process.env.NOPASTE_SOCKET;
+  delete process.env.NOPASTE_TOKEN;
+  process.env.NOPASTE_CONFIG_PATH = join(tmpdir(), "nonexistent-nopaste-tunnel.json");
   process.env.SSH_CONNECTION = "client 22 100.0.0.1 22";
   let notice = "";
   try {
@@ -117,6 +123,9 @@ test("SSH status reports a missing clipboard tunnel", async () => {
     assert.match(notice, /tunnel missing/);
   } finally {
     if (original === undefined) delete process.env.SSH_CONNECTION; else process.env.SSH_CONNECTION = original;
+    if (originalSocket === undefined) delete process.env.NOPASTE_SOCKET; else process.env.NOPASTE_SOCKET = originalSocket;
+    if (originalToken === undefined) delete process.env.NOPASTE_TOKEN; else process.env.NOPASTE_TOKEN = originalToken;
+    if (originalConfig === undefined) delete process.env.NOPASTE_CONFIG_PATH; else process.env.NOPASTE_CONFIG_PATH = originalConfig;
   }
 });
 
