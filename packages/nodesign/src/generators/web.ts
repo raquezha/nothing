@@ -9,8 +9,10 @@ export function nodeToReact(node: UnifiedNode, indent = 1): string {
   const children: UnifiedNode[] = Array.isArray(node.children)
     ? node.children
     : [];
-  const isRow =
-    node.layout?.direction === "ROW" || node.layout?.direction === "HORIZONTAL";
+  const dir = node.layout?.direction
+    ? String(node.layout.direction).toUpperCase()
+    : "";
+  const isRow = dir === "ROW" || dir === "HORIZONTAL";
 
   const styles: string[] = [isRow ? "flex-row" : "flex-col"];
   if (node.layout?.gap) styles.push(`gap-[${node.layout.gap}px]`);
@@ -44,8 +46,10 @@ export function nodeToHtml(node: UnifiedNode, indent = 1): string {
   const children: UnifiedNode[] = Array.isArray(node.children)
     ? node.children
     : [];
-  const isRow =
-    node.layout?.direction === "ROW" || node.layout?.direction === "HORIZONTAL";
+  const dir = node.layout?.direction
+    ? String(node.layout.direction).toUpperCase()
+    : "";
+  const isRow = dir === "ROW" || dir === "HORIZONTAL";
 
   const styles: string[] = [
     `display: flex`,

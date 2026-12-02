@@ -120,10 +120,29 @@ export async function handleExtractCommand(
       return;
     }
 
+    const warnings =
+      providerResult &&
+      "warnings" in providerResult &&
+      Array.isArray(providerResult.warnings) &&
+      providerResult.warnings.length
+        ? (providerResult.warnings as string[])
+        : undefined;
     if (args.json) {
-      console.log(JSON.stringify(manifest, null, 2));
+      console.log(
+        JSON.stringify(
+          warnings ? { ...manifest, warnings } : manifest,
+          null,
+          2
+        )
+      );
     } else {
-      console.log(formatGroundingManifestMarkdown(manifest));
+      let md = formatGroundingManifestMarkdown(manifest);
+      if (warnings?.length) {
+        md += `\n\n### Fidelity Warnings\n${warnings
+          .map((w: string) => `- ${w}`)
+          .join("\n")}`;
+      }
+      console.log(md);
     }
     return;
   }

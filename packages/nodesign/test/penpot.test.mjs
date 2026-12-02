@@ -13,8 +13,11 @@ import {
   resolvePenpotSnapshot,
   penpotSnapshotToUiProperties,
   verifyUiProperties,
+  extractDesignLinksFromText,
+  generateCodeSnippet,
   run,
 } from "../dist/index.js";
+import { resolvePenpotLinks } from "../dist/cli/resolvers.js";
 
 // 1. Cloud Penpot URL with board-id -> ready
 const cloudBoardUrl =
@@ -102,6 +105,34 @@ const invalidExtract = validatePenpotSnapshot({
 });
 assert.equal(invalidExtract.valid, false);
 
+// Invariant: bad warnings / bad tokens / invalid hierarchy rejected
+assert.equal(
+  validatePenpotSnapshot({
+    fileId: "file-123",
+    boardId: "board-99",
+    extract: { colors: [], typography: [], layout: {}, hierarchy: [] },
+    warnings: { bad: true },
+  }).valid,
+  false
+);
+assert.equal(
+  validatePenpotSnapshot({
+    fileId: "file-123",
+    boardId: "board-99",
+    extract: { colors: [], typography: [], layout: {}, hierarchy: [null] },
+  }).valid,
+  false
+);
+assert.equal(
+  validatePenpotSnapshot({
+    fileId: "file-123",
+    boardId: "board-99",
+    extract: { colors: [], typography: [], layout: {}, hierarchy: [] },
+    tokens: "not-an-object",
+  }).valid,
+  false
+);
+
 // 7. Regression: unrelated URL stays "other" / "ambiguous"
 const otherLink = parseDesignLink("https://example.com/design/123");
 assert.equal(otherLink.link.provider, "other");
@@ -168,18 +199,81 @@ const mockContext = {
     findShapeById: (id) => (id === "board-99" ? mockBoard : null),
   },
 };
-const captured = vm.runInNewContext(script, mockContext);
+const runPenpotScript = (code, ctx) =>
+  new Function("penpot", "penpotUtils", code)(ctx.penpot, ctx.penpotUtils);
+
+const captured = runPenpotScript(script, mockContext);
 const validatedCapture = validatePenpotSnapshot(captured);
 assert.equal(validatedCapture.valid, true);
 assert.equal(captured.revn, 7);
 assert.equal(captured.tokens.alphaMismatches.length, 1);
 assert.equal(captured.warnings.length, 1);
 assert.equal(captured.extract.typography[0].text, "Welcome");
+assert.ok(Array.isArray(captured.tokens.catalog));
+assert.equal(captured.tokens.catalog[0]?.name, "surface.overlay");
+
+// Verify MCP function-body execution works via new Function(...)
+const functionResult = new Function("penpot", "penpotUtils", script)(
+  mockContext.penpot,
+  mockContext.penpotUtils
+);
+assert.equal(functionResult?.boardId, "board-99");
+assert.equal(functionResult?.revn, 7);
+
+// Negative: non-board shape type throws INVALID_NODE_TYPE
+const rectShape = { ...mockBoard, type: "rectangle" };
+const rectScript = buildPenpotCaptureScript("board-99");
+assert.throws(
+  () =>
+    runPenpotScript(rectScript, {
+      ...mockContext,
+      penpotUtils: { findShapeById: () => rectShape },
+    }),
+  /INVALID_NODE_TYPE/
+);
+
+// Layout direction & code generation: "row" -> "ROW" -> generates Compose Row
+const rowBoard = {
+  ...mockBoard,
+  id: "board-row",
+  flex: { dir: "row", columnGap: 8 },
+  opacity: 0.9,
+  fills: [{ fillColor: "#121212", fillOpacity: 0.16 }],
+  children: [],
+};
+const rowScript = buildPenpotCaptureScript("board-row");
+const rowCaptured = runPenpotScript(rowScript, {
+  ...mockContext,
+  penpotUtils: { findShapeById: () => rowBoard },
+});
+assert.equal(rowCaptured.extract.hierarchy[0].layout.direction, "ROW");
+assert.equal(rowCaptured.extract.hierarchy[0].opacity, 0.9);
+assert.equal(rowCaptured.extract.hierarchy[0].color, "#12121229");
+const rowSnippet = generateCodeSnippet(rowCaptured.extract.hierarchy, "compose", "RowCard");
+assert.ok(rowSnippet.includes("Row("), "Row flex direction should generate Compose Row");
+
+const rowUiProps = penpotSnapshotToUiProperties(rowCaptured);
+assert.ok(rowUiProps.some((p) => p.property === "backgroundColor" && p.expected === "#12121229"));
+assert.ok(rowUiProps.some((p) => p.property === "opacity" && p.expected === "0.9"));
+
+// Translucent expected fails against opaque actual
+const opaqueCheck = verifyUiProperties([
+  { property: "backgroundColor", expected: "#12121229", actual: "#121212" },
+]);
+assert.equal(opaqueCheck.passed, false);
+
+// Text link discovery: extracts Penpot board URLs and snapshot paths
+const discoveredFromText = extractDesignLinksFromText(
+  "Work item design: https://design.penpot.app/#/workspace/p/f?board-id=board-99 and .workflow/tasks/t1/evidence/test.penpot-snapshot.json"
+);
+assert.equal(discoveredFromText.length, 2);
+assert.equal(discoveredFromText[0].provider, "penpot");
+assert.equal(discoveredFromText[1].provider, "penpot");
 
 // Negative: missing boardId in Penpot runtime throws NODE_NOT_FOUND
 const missingScript = buildPenpotCaptureScript("board-missing");
 assert.throws(
-  () => vm.runInNewContext(missingScript, mockContext),
+  () => runPenpotScript(missingScript, mockContext),
   /NODE_NOT_FOUND/
 );
 
@@ -235,6 +329,18 @@ try {
   const manifestOut = JSON.parse(logs.join("\n"));
   assert.equal(manifestOut.screenName, "Home");
   assert.ok(Array.isArray(manifestOut.blueprint));
+  assert.ok(manifestOut.warnings?.some((w) => w.includes("alpha")), "manifest should preserve fidelity warnings");
+
+  // CLI extract --manifest (markdown) includes warnings section
+  const mdLogs = [];
+  try {
+    console.log = (msg) => mdLogs.push(String(msg));
+    await run(["node", "nodesign", "extract", snapFile, "--manifest", "--path", tmpDir]);
+  } finally {
+    console.log = origLog;
+  }
+  const mdOut = mdLogs.join("\n");
+  assert.ok(mdOut.includes("### Fidelity Warnings"), "markdown manifest should include fidelity warnings section");
 
   // Negative: missing & corrupt snapshot
   const missingRes = resolvePenpotSnapshot(path.join(tmpDir, "missing.penpot-snapshot.json"));
@@ -277,11 +383,11 @@ try {
     JSON.stringify({ taskPath: ".workflow/tasks/local-1" })
   );
 
-  // Negative: file-only Penpot URL without snapshot -> ambiguous
+  const binPath = path.resolve(import.meta.dirname, "../bin/nodesign.js");
   const runPreflight = (extraArgs) => {
     const res = spawnSync(
       "node",
-      ["bin/nodesign.js", "preflight", "--json", "--path", preflightRepo, ...extraArgs],
+      [binPath, "preflight", "--json", "--path", preflightRepo, ...extraArgs],
       { encoding: "utf8" }
     );
     assert.equal(res.status, 0, res.stderr);
@@ -305,6 +411,55 @@ try {
 
   const urlMatchedBrief = runPreflight(["--url", cloudBoardUrl]);
   assert.equal(urlMatchedBrief.preflight.evidenceStatus, "ready");
+
+  // Regression: unrelated snapshot must NOT satisfy a requested board or file-only url
+  const unrelatedBoardBrief = runPreflight([
+    "--url",
+    "https://design.penpot.app/#/workspace/proj-1/file-123?page-id=page-1&board-id=unrelated-board",
+  ]);
+  assert.equal(unrelatedBoardBrief.preflight.evidenceStatus, "ambiguous");
+
+  const crossFileBrief = runPreflight([
+    "--url",
+    "https://design.penpot.app/#/workspace/proj-other/file-other?board-id=board-99",
+  ]);
+  assert.equal(crossFileBrief.preflight.evidenceStatus, "ambiguous");
+
+  // Resolver: cross-file isolation and latest revision selection
+  const snapV1 = path.join(tmpDir, "v1.penpot-snapshot.json");
+  const snapV2 = path.join(tmpDir, "v2.penpot-snapshot.json");
+  writeFileSync(
+    snapV1,
+    JSON.stringify({
+      ...snapPayload,
+      fileId: "file-A",
+      boardId: "board-X",
+      revn: 2,
+    })
+  );
+  writeFileSync(
+    snapV2,
+    JSON.stringify({
+      ...snapPayload,
+      fileId: "file-A",
+      boardId: "board-X",
+      revn: 10,
+    })
+  );
+  const matchedMulti = resolvePenpotLinks(
+    [{ provider: "penpot", url: "https://design.penpot.app/#/workspace/p/file-A?board-id=board-X" }],
+    tmpDir,
+    tmpDir
+  );
+  assert.equal(matchedMulti[0]?.status, "SUCCESS");
+  assert.equal(matchedMulti[0]?.revn, 10);
+
+  const mismatchedFile = resolvePenpotLinks(
+    [{ provider: "penpot", url: "https://design.penpot.app/#/workspace/p/file-B?board-id=board-X" }],
+    tmpDir,
+    tmpDir
+  );
+  assert.equal(mismatchedFile[0]?.status, "API_UNAVAILABLE");
 } finally {
   rmSync(tmpDir, { recursive: true, force: true });
 }

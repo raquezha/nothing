@@ -133,8 +133,10 @@ export function nodeToCompose(
     return `${pad}// ${name}\n${pad}Text(\n${pad}    text = "${escapedText}"${fontSizeLine}${weightLine},\n${pad}    color = ${color}\n${pad})`;
   }
 
-  const isRow =
-    node.layout?.direction === "ROW" || node.layout?.direction === "HORIZONTAL";
+  const dir = node.layout?.direction
+    ? String(node.layout.direction).toUpperCase()
+    : "";
+  const isRow = dir === "ROW" || dir === "HORIZONTAL";
   const container = isRow ? "Row" : "Column";
   const bg = node.color
     ? `\n${pad}    .background(${toComposeColor(

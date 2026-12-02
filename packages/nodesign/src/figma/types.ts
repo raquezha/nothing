@@ -40,6 +40,8 @@ export interface FigmaNodeSpec {
   type?: string;
   text?: string;
   color?: string;
+  opacity?: number;
+  tokens?: Record<string, unknown>;
   font?: {
     fontFamily?: string;
     fontSize?: number;

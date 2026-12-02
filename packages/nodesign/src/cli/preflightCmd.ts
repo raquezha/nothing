@@ -83,13 +83,15 @@ export async function handlePreflightCommand(
       );
     }
     const evidenceDir = path.join(taskPath, "evidence");
-    for (const snapPath of discoverPenpotSnapshots(evidenceDir)) {
-      if (!designLinks.some((l) => l.url === snapPath)) {
-        designLinks.push({
-          provider: "penpot",
-          url: snapPath,
-          label: "Penpot snapshot",
-        });
+    if (designLinks.length === 0) {
+      for (const snapPath of discoverPenpotSnapshots(evidenceDir)) {
+        if (!designLinks.some((l) => l.url === snapPath)) {
+          designLinks.push({
+            provider: "penpot",
+            url: snapPath,
+            label: "Penpot snapshot",
+          });
+        }
       }
     }
   }

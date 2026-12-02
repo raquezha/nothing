@@ -6,6 +6,10 @@ const ZEPLIN_URL_REGEX =
   /(?:https?:\/\/(?:[a-zA-Z0-9-]+\.)?(?:zpl\.io|zeplin\.io)\/|zpl:\/\/)[^\s"'<>\\`]+/gi;
 const FIGMA_URL_REGEX =
   /https?:\/\/(?:[a-zA-Z0-9-]+\.)?figma\.com\/[^\s"'<>\\`]+/gi;
+const PENPOT_URL_REGEX =
+  /(?:https?:\/\/(?:[a-zA-Z0-9-]+\.)?penpot\.app\/|https?:\/\/[^\s"'<>\\`]+\/[^?\s"'<>\\`]*#(?:workspace|view)\/)[^\s"'<>\\`]+/gi;
+const PENPOT_SNAPSHOT_REGEX =
+  /(?:[a-zA-Z0-9_.-]+\/)*[a-zA-Z0-9_.-]+\.penpot-snapshot\.json/gi;
 
 export interface JiraInspectionResult {
   designLinks: DesignLink[];
@@ -20,6 +24,8 @@ export function extractDesignLinksFromText(text: string): DesignLink[] {
   const matches = [
     ...(normalizedText.match(ZEPLIN_URL_REGEX) || []),
     ...(normalizedText.match(FIGMA_URL_REGEX) || []),
+    ...(normalizedText.match(PENPOT_URL_REGEX) || []),
+    ...(normalizedText.match(PENPOT_SNAPSHOT_REGEX) || []),
   ];
 
   const seen = new Set<string>();

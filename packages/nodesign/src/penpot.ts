@@ -3,6 +3,14 @@ import path from "node:path";
 import type { ProviderStatus, UiPropertyInput } from "./types.js";
 import type { FigmaExtractSpec } from "./figma/types.js";
 
+export interface PenpotTokenItem {
+  name: string;
+  type: string;
+  value: string;
+  resolvedValue?: string;
+  setName?: string;
+}
+
 export interface PenpotTokenSummary {
   rawCount?: number;
   resolvedCount?: number;
@@ -12,6 +20,7 @@ export interface PenpotTokenSummary {
     raw: string;
     resolved: string;
   }>;
+  catalog?: PenpotTokenItem[];
 }
 
 export interface PenpotSnapshot {
@@ -20,6 +29,7 @@ export interface PenpotSnapshot {
   pageId?: string;
   boardId: string;
   revn?: number;
+  capturedAt?: string;
   name?: string;
   renderedImage?: string;
   extract: FigmaExtractSpec;
@@ -143,6 +153,48 @@ export function validatePenpotSnapshot(
     };
   }
 
+  if (extract.hierarchy.some((node) => !node || typeof node !== "object" || Array.isArray(node))) {
+    return {
+      valid: false,
+      error: "Penpot snapshot extract.hierarchy must contain valid node objects.",
+    };
+  }
+
+  if (obj.warnings !== undefined && (!Array.isArray(obj.warnings) || obj.warnings.some((w) => typeof w !== "string"))) {
+    return {
+      valid: false,
+      error: "Penpot snapshot warnings must be an array of strings.",
+    };
+  }
+
+  if (obj.tokens !== undefined) {
+    if (typeof obj.tokens !== "object" || Array.isArray(obj.tokens)) {
+      return {
+        valid: false,
+        error: "Penpot snapshot tokens must be an object.",
+      };
+    }
+    const tok = obj.tokens as Record<string, unknown>;
+    if (tok.alphaMismatches !== undefined && !Array.isArray(tok.alphaMismatches)) {
+      return {
+        valid: false,
+        error: "Penpot snapshot tokens.alphaMismatches must be an array.",
+      };
+    }
+    if (tok.missingStringTokens !== undefined && !Array.isArray(tok.missingStringTokens)) {
+      return {
+        valid: false,
+        error: "Penpot snapshot tokens.missingStringTokens must be an array.",
+      };
+    }
+    if (tok.catalog !== undefined && !Array.isArray(tok.catalog)) {
+      return {
+        valid: false,
+        error: "Penpot snapshot tokens.catalog must be an array.",
+      };
+    }
+  }
+
   return { valid: true, snapshot: data as PenpotSnapshot };
 }
 
@@ -158,19 +210,46 @@ export function buildPenpotCaptureScript(
     ? JSON.stringify(options.renderedImage)
     : "undefined";
 
-  return `(() => {
+  return `return (() => {
   const boardId = ${JSON.stringify(id)};
   const board = penpotUtils.findShapeById(boardId);
   if (!board) {
     throw new Error("NODE_NOT_FOUND: Penpot board " + boardId + " not found in active file.");
   }
+  if (board.type !== "board") {
+    throw new Error("INVALID_NODE_TYPE: Shape " + boardId + " has type '" + board.type + "', expected 'board'.");
+  }
+  let owningPageId = penpot.currentPage ? penpot.currentPage.id : undefined;
+  if (board.pageId) {
+    owningPageId = board.pageId;
+  } else if (typeof penpotUtils.getPages === "function") {
+    try {
+      const allPages = penpotUtils.getPages() || [];
+      for (const pg of allPages) {
+        const pObj = typeof penpotUtils.getPageById === "function" ? penpotUtils.getPageById(pg.id) : null;
+        if (pObj && typeof pObj.getShapeById === "function" && pObj.getShapeById(boardId)) {
+          owningPageId = pg.id;
+          break;
+        }
+      }
+    } catch {}
+  }
   const colorsMap = new Map();
   const typography = [];
   const addColor = (hex, opacity) => {
     if (!hex) return;
-    const key = String(hex).toUpperCase() + ":" + (opacity ?? 1);
-    if (!colorsMap.has(key)) {
-      colorsMap.set(key, opacity !== undefined && opacity !== 1 ? { hex: String(hex).toUpperCase(), opacity } : { hex: String(hex).toUpperCase() });
+    const cleanHex = String(hex).toUpperCase();
+    if (opacity !== undefined && opacity !== 1) {
+      const a = Math.round(opacity * 255).toString(16).padStart(2, "0").toUpperCase();
+      const hex8 = cleanHex.startsWith("#") && cleanHex.length === 7 ? cleanHex + a : cleanHex;
+      const key = hex8 + ":" + opacity;
+      if (!colorsMap.has(key)) {
+        colorsMap.set(key, { hex: hex8, opacity });
+      }
+    } else {
+      if (!colorsMap.has(cleanHex)) {
+        colorsMap.set(cleanHex, { hex: cleanHex });
+      }
     }
   };
   const walk = (shape) => {
@@ -184,8 +263,12 @@ export function buildPenpotCaptureScript(
       y: shape.y,
     };
     if (shape.flex) {
-      layout.direction = shape.flex.dir;
-      layout.gap = shape.flex.dir && shape.flex.dir.startsWith("row") ? shape.flex.columnGap : shape.flex.rowGap;
+      const dir = shape.flex.dir ? String(shape.flex.dir).toUpperCase() : "";
+      layout.direction = dir.includes("ROW") ? "ROW" : "COLUMN";
+      if (dir.includes("REVERSE")) {
+        layout.reverse = true;
+      }
+      layout.gap = dir.includes("ROW") ? shape.flex.columnGap : shape.flex.rowGap;
       layout.padding = {
         top: shape.flex.topPadding,
         right: shape.flex.rightPadding,
@@ -193,12 +276,35 @@ export function buildPenpotCaptureScript(
         left: shape.flex.leftPadding,
       };
     }
+    if (shape.grid) {
+      layout.grid = {
+        rows: shape.grid.rows,
+        columns: shape.grid.columns,
+        rowGap: shape.grid.rowGap,
+        columnGap: shape.grid.columnGap,
+      };
+    }
     const node = {
       name: shape.name || "shape",
       type: shape.type,
       layout,
     };
-    if (primaryFill) node.color = String(primaryFill.fillColor).toUpperCase();
+    if (shape.tokens) {
+      node.tokens = shape.tokens;
+    }
+    if (primaryFill) {
+      const rawHex = String(primaryFill.fillColor).toUpperCase();
+      if (primaryFill.fillOpacity !== undefined && primaryFill.fillOpacity !== 1) {
+        const a = Math.round(primaryFill.fillOpacity * 255).toString(16).padStart(2, "0").toUpperCase();
+        node.color = rawHex.startsWith("#") && rawHex.length === 7 ? rawHex + a : rawHex;
+        node.fillOpacity = primaryFill.fillOpacity;
+      } else {
+        node.color = rawHex;
+      }
+    }
+    if (shape.opacity !== undefined && shape.opacity !== 1) {
+      node.opacity = shape.opacity;
+    }
     if (shape.type === "text") {
       node.text = shape.characters;
       node.font = {
@@ -222,6 +328,7 @@ export function buildPenpotCaptureScript(
   };
   const rootNode = walk(board);
   const alphaMismatches = [];
+  const catalog = [];
   let rawCount = 0;
   let resolvedCount = 0;
   const sets = penpot.library?.local?.tokens?.sets || [];
@@ -229,6 +336,13 @@ export function buildPenpotCaptureScript(
     for (const tok of set.tokens || []) {
       rawCount++;
       if (tok.resolvedValue !== undefined) resolvedCount++;
+      catalog.push({
+        name: tok.name,
+        type: tok.type,
+        value: tok.value,
+        resolvedValue: tok.resolvedValue,
+        setName: set.name,
+      });
       if (tok.type === "color" && typeof tok.value === "string" && typeof tok.resolvedValue === "string") {
         const hasAlpha = tok.value.includes("rgba") || /^#[0-9a-fA-F]{8}$/.test(tok.value.trim());
         const resolvedOpaque = /^#[0-9a-fA-F]{6}$/.test(tok.resolvedValue.trim());
@@ -245,9 +359,10 @@ export function buildPenpotCaptureScript(
   return {
     schemaVersion: "1.0",
     fileId: penpot.currentFile.id,
-    pageId: penpot.currentPage.id,
+    pageId: owningPageId,
     boardId: board.id,
     revn: penpot.currentFile.revn,
+    capturedAt: new Date().toISOString(),
     name: board.name,
     renderedImage: ${renderedImage},
     extract: {
@@ -256,10 +371,10 @@ export function buildPenpotCaptureScript(
       layout: rootNode.layout,
       hierarchy: [rootNode],
     },
-    tokens: { rawCount, resolvedCount, alphaMismatches },
+    tokens: { rawCount, resolvedCount, alphaMismatches, catalog },
     warnings,
   };
-})()`;
+})();`;
 }
 
 export function resolvePenpotSnapshot(
@@ -326,7 +441,7 @@ export function resolvePenpotSnapshot(
   }
 
   const snap = validated.snapshot;
-  const warnings = [...(snap.warnings || [])];
+  const warnings = Array.isArray(snap.warnings) ? [...snap.warnings] : [];
   if (
     snap.tokens?.alphaMismatches?.length &&
     !warnings.some((w) => w.includes("alpha"))
@@ -338,6 +453,15 @@ export function resolvePenpotSnapshot(
   if (snap.tokens?.missingStringTokens?.length) {
     warnings.push(
       `${snap.tokens.missingStringTokens.length} string token(s) absent from Penpot token catalog.`
+    );
+  }
+
+  const noteParts = [...warnings];
+  if (snap.revn !== undefined) {
+    noteParts.push(
+      `Snapshot revn ${snap.revn}${
+        snap.capturedAt ? ` captured at ${snap.capturedAt}` : ""
+      }; live freshness unverified.`
     );
   }
 
@@ -353,7 +477,7 @@ export function resolvePenpotSnapshot(
     extract: snap.extract,
     renderedImage: snap.renderedImage,
     warnings: warnings.length ? warnings : undefined,
-    note: warnings.length ? warnings.join(" ") : undefined,
+    note: noteParts.length ? noteParts.join(" ") : undefined,
   };
 }
 
@@ -379,9 +503,13 @@ export function penpotSnapshotToUiProperties(
       expected: `${p.top ?? 0},${p.right ?? 0},${p.bottom ?? 0},${p.left ?? 0}`,
     });
   }
-  const rootColor = snapshot.extract.hierarchy[0]?.color;
+  const rootNode = snapshot.extract.hierarchy[0];
+  const rootColor = rootNode?.color;
   if (rootColor) {
     props.push({ property: "backgroundColor", expected: rootColor });
+  }
+  if (rootNode?.opacity !== undefined && rootNode.opacity !== 1) {
+    props.push({ property: "opacity", expected: String(rootNode.opacity) });
   }
   const firstText = typography[0];
   if (firstText) {
