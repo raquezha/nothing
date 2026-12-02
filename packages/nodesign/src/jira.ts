@@ -7,7 +7,7 @@ const ZEPLIN_URL_REGEX =
 const FIGMA_URL_REGEX =
   /https?:\/\/(?:[a-zA-Z0-9-]+\.)?figma\.com\/[^\s"'<>\\`]+/gi;
 const PENPOT_URL_REGEX =
-  /(?:https?:\/\/(?:[a-zA-Z0-9-]+\.)?penpot\.app\/|https?:\/\/[^\s"'<>\\`]+\/[^?\s"'<>\\`]*#(?:workspace|view)\/)[^\s"'<>\\`]+/gi;
+  /(?:https?:\/\/(?:[a-zA-Z0-9-]+\.)?penpot\.app\/[^\s"'<>\\`]+|https?:\/\/[^\s"'<>\\`/#]+(?:\/[^?\s"'<>\\`#]*)?#\/(?:workspace|view)\/[^\s"'<>\\`]+)/gi;
 const PENPOT_SNAPSHOT_REGEX =
   /(?:[a-zA-Z0-9_.-]+\/)*[a-zA-Z0-9_.-]+\.penpot-snapshot\.json/gi;
 

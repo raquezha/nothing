@@ -120,6 +120,35 @@ export function parsePenpotUrl(rawUrl: string): ParsedPenpotUrl {
   };
 }
 
+function validateHierarchyNodes(nodes: unknown[]): { valid: boolean; error?: string } {
+  for (const node of nodes) {
+    if (!node || typeof node !== "object" || Array.isArray(node)) {
+      return {
+        valid: false,
+        error: "Penpot snapshot extract.hierarchy contains invalid or null node entries.",
+      };
+    }
+    const n = node as Record<string, unknown>;
+    if (typeof n.name !== "string") {
+      return {
+        valid: false,
+        error: "Penpot snapshot node missing name.",
+      };
+    }
+    if (n.children !== undefined) {
+      if (!Array.isArray(n.children)) {
+        return {
+          valid: false,
+          error: "Penpot snapshot node children must be an array.",
+        };
+      }
+      const childRes = validateHierarchyNodes(n.children);
+      if (!childRes.valid) return childRes;
+    }
+  }
+  return { valid: true };
+}
+
 export function validatePenpotSnapshot(
   data: unknown
 ): { valid: true; snapshot: PenpotSnapshot } | { valid: false; error: string } {
@@ -153,10 +182,29 @@ export function validatePenpotSnapshot(
     };
   }
 
-  if (extract.hierarchy.some((node) => !node || typeof node !== "object" || Array.isArray(node))) {
+  if (extract.hierarchy.length === 0) {
     return {
       valid: false,
-      error: "Penpot snapshot extract.hierarchy must contain valid node objects.",
+      error: "Penpot snapshot extract.hierarchy must contain at least one root node.",
+    };
+  }
+
+  const hierarchyRes = validateHierarchyNodes(extract.hierarchy);
+  if (!hierarchyRes.valid) {
+    return { valid: false, error: hierarchyRes.error! };
+  }
+
+  if (extract.colors.some((c) => !c || (typeof c !== "string" && (typeof c !== "object" || Array.isArray(c))))) {
+    return {
+      valid: false,
+      error: "Penpot snapshot extract.colors contains invalid color entries.",
+    };
+  }
+
+  if (extract.typography.some((t) => !t || typeof t !== "object" || Array.isArray(t))) {
+    return {
+      valid: false,
+      error: "Penpot snapshot extract.typography contains invalid typography entries.",
     };
   }
 
@@ -168,7 +216,7 @@ export function validatePenpotSnapshot(
   }
 
   if (obj.tokens !== undefined) {
-    if (typeof obj.tokens !== "object" || Array.isArray(obj.tokens)) {
+    if (!obj.tokens || typeof obj.tokens !== "object" || Array.isArray(obj.tokens)) {
       return {
         valid: false,
         error: "Penpot snapshot tokens must be an object.",
@@ -219,15 +267,16 @@ export function buildPenpotCaptureScript(
   if (board.type !== "board") {
     throw new Error("INVALID_NODE_TYPE: Shape " + boardId + " has type '" + board.type + "', expected 'board'.");
   }
-  let owningPageId = penpot.currentPage ? penpot.currentPage.id : undefined;
-  if (board.pageId) {
-    owningPageId = board.pageId;
-  } else if (typeof penpotUtils.getPages === "function") {
+  let owningPageId = board.pageId;
+  if (!owningPageId && penpot.currentPage && typeof penpot.currentPage.findShapeById === "function" && penpot.currentPage.findShapeById(boardId)) {
+    owningPageId = penpot.currentPage.id;
+  }
+  if (!owningPageId && typeof penpotUtils.getPages === "function") {
     try {
       const allPages = penpotUtils.getPages() || [];
       for (const pg of allPages) {
         const pObj = typeof penpotUtils.getPageById === "function" ? penpotUtils.getPageById(pg.id) : null;
-        if (pObj && typeof pObj.getShapeById === "function" && pObj.getShapeById(boardId)) {
+        if (pObj && (typeof pObj.findShapeById === "function" ? pObj.findShapeById(boardId) : typeof pObj.getShapeById === "function" ? pObj.getShapeById(boardId) : null)) {
           owningPageId = pg.id;
           break;
         }

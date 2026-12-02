@@ -14,13 +14,24 @@ export function nodeToReact(node: UnifiedNode, indent = 1): string {
     : "";
   const isRow = dir === "ROW" || dir === "HORIZONTAL";
 
-  const styles: string[] = [isRow ? "flex-row" : "flex-col"];
+  const flexDir = isRow
+    ? node.layout?.reverse
+      ? "flex-row-reverse"
+      : "flex-row"
+    : node.layout?.reverse
+    ? "flex-col-reverse"
+    : "flex-col";
+  const styles: string[] = [flexDir];
   if (node.layout?.gap) styles.push(`gap-[${node.layout.gap}px]`);
   if (node.layout?.width && node.layout?.height)
     styles.push(`w-[${node.layout.width}px] h-[${node.layout.height}px]`);
 
-  const styleAttr = node.color
-    ? ` style={{ backgroundColor: '${node.color}' }}`
+  const inlineStyles: string[] = [];
+  if (node.color) inlineStyles.push(`backgroundColor: '${node.color}'`);
+  if (node.opacity !== undefined && node.opacity !== 1)
+    inlineStyles.push(`opacity: ${node.opacity}`);
+  const styleAttr = inlineStyles.length
+    ? ` style={{ ${inlineStyles.join(", ")} }}`
     : "";
 
   if (node.text) {
@@ -33,7 +44,11 @@ export function nodeToReact(node: UnifiedNode, indent = 1): string {
     )}</span>`;
   }
 
-  const inner = children
+  const orderedChildren =
+    node.layout?.reverse && children.length > 1
+      ? [...children].reverse()
+      : children;
+  const inner = orderedChildren
     .map((c: UnifiedNode) => nodeToReact(c, indent + 1))
     .join("\n");
   return `${pad}<div className="flex ${styles.join(" ")}"${styleAttr}>\n${
@@ -51,14 +66,24 @@ export function nodeToHtml(node: UnifiedNode, indent = 1): string {
     : "";
   const isRow = dir === "ROW" || dir === "HORIZONTAL";
 
+  const flexDir = isRow
+    ? node.layout?.reverse
+      ? "row-reverse"
+      : "row"
+    : node.layout?.reverse
+    ? "column-reverse"
+    : "column";
+
   const styles: string[] = [
     `display: flex`,
-    `flex-direction: ${isRow ? "row" : "column"}`,
+    `flex-direction: ${flexDir}`,
   ];
   if (node.layout?.gap) styles.push(`gap: ${node.layout.gap}px`);
   if (node.layout?.width) styles.push(`width: ${node.layout.width}px`);
   if (node.layout?.height) styles.push(`height: ${node.layout.height}px`);
   if (node.color) styles.push(`background-color: ${node.color}`);
+  if (node.opacity !== undefined && node.opacity !== 1)
+    styles.push(`opacity: ${node.opacity}`);
 
   if (node.text) {
     const fontStyles: string[] = [];
@@ -74,7 +99,11 @@ export function nodeToHtml(node: UnifiedNode, indent = 1): string {
     )}</span>`;
   }
 
-  const inner = children
+  const orderedChildren =
+    node.layout?.reverse && children.length > 1
+      ? [...children].reverse()
+      : children;
+  const inner = orderedChildren
     .map((c: UnifiedNode) => nodeToHtml(c, indent + 1))
     .join("\n");
   return `${pad}<div style="${styles.join("; ")}">\n${

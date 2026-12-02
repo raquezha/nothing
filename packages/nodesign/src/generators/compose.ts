@@ -129,8 +129,12 @@ export function nodeToCompose(
     const weightLine = fontWeight
       ? `,\n${pad}    fontWeight = ${fontWeight}`
       : "";
+    const alphaMod =
+      node.opacity !== undefined && node.opacity !== 1
+        ? `,\n${pad}    modifier = Modifier.alpha(${node.opacity}f)`
+        : "";
     const escapedText = escapeString(node.text);
-    return `${pad}// ${name}\n${pad}Text(\n${pad}    text = "${escapedText}"${fontSizeLine}${weightLine},\n${pad}    color = ${color}\n${pad})`;
+    return `${pad}// ${name}\n${pad}Text(\n${pad}    text = "${escapedText}"${fontSizeLine}${weightLine}${alphaMod},\n${pad}    color = ${color}\n${pad})`;
   }
 
   const dir = node.layout?.direction
@@ -144,6 +148,10 @@ export function nodeToCompose(
         context?.colorTokens
       )})`
     : "";
+  const alphaMod =
+    node.opacity !== undefined && node.opacity !== 1
+      ? `\n${pad}    .alpha(${node.opacity}f)`
+      : "";
 
   const isFullWidth =
     node.layout?.width &&
@@ -164,12 +172,17 @@ export function nodeToCompose(
       : `,\n${pad}    verticalArrangement = Arrangement.spacedBy(${node.layout.gap}.dp)`
     : "";
 
-  const inner = children
+  const orderedChildren =
+    node.layout?.reverse && children.length > 1
+      ? [...children].reverse()
+      : children;
+
+  const inner = orderedChildren
     .map((c: UnifiedNode) =>
       nodeToCompose(c, indent + 1, context, rootScreenName)
     )
     .join("\n");
-  return `${pad}// ${name}\n${pad}${container}(\n${pad}    modifier = Modifier${sizeModifier}${bg}${paddingMod}${gapArrangement}\n${pad}) {\n${
+  return `${pad}// ${name}\n${pad}${container}(\n${pad}    modifier = Modifier${sizeModifier}${bg}${alphaMod}${paddingMod}${gapArrangement}\n${pad}) {\n${
     inner ? `${inner}\n` : ""
   }${pad}}`;
 }

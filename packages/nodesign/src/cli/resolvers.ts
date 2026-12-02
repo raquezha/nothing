@@ -93,7 +93,7 @@ export function resolvePenpotLinks(
           res.status === "SUCCESS" &&
           res.boardId === parsed.boardId &&
           (!parsed.fileId || res.fileId === parsed.fileId) &&
-          (!parsed.pageId || !res.pageId || res.pageId === parsed.pageId)
+          (!parsed.pageId || res.pageId === parsed.pageId)
         ) {
           candidates.push({ snapPath, res });
         }
@@ -104,17 +104,38 @@ export function resolvePenpotLinks(
         candidates.sort((a, b) => (b.res.revn ?? 0) - (a.res.revn ?? 0));
         const best = candidates[0];
         const rel = path.relative(baseDir, best.snapPath);
+
+        const revns = new Set(
+          candidates.map((c) => c.res.revn).filter((r) => r !== undefined)
+        );
+        const hasConflictingRevisions = revns.size > 1;
+        const extraWarnings = hasConflictingRevisions
+          ? [
+              `Conflicting snapshot revisions found for board ${
+                parsed.boardId
+              } (${Array.from(revns).join(
+                ", "
+              )}); freshness cannot be guaranteed.`,
+            ]
+          : [];
+        const mergedWarnings = [
+          ...(best.res.warnings || []),
+          ...extraWarnings,
+        ];
+
         const notes = [
           best.res.note,
           `Resolved from local snapshot: ${rel}`,
           candidates.length > 1
             ? `Multiple matching snapshots found (${candidates.length}); selected latest revn ${best.res.revn ?? "unknown"}.`
             : undefined,
+          ...extraWarnings,
         ].filter(Boolean);
 
         results.push({
           ...best.res,
           url: link.url,
+          warnings: mergedWarnings.length ? mergedWarnings : undefined,
           note: notes.join(" "),
         });
         continue;

@@ -111,6 +111,25 @@ assert.equal(
     fileId: "file-123",
     boardId: "board-99",
     extract: { colors: [], typography: [], layout: {}, hierarchy: [] },
+  }).valid,
+  false,
+  "empty hierarchy must be rejected"
+);
+assert.equal(
+  validatePenpotSnapshot({
+    fileId: "file-123",
+    boardId: "board-99",
+    extract: { colors: [], typography: [], layout: {}, hierarchy: [{ name: "root" }] },
+    tokens: null,
+  }).valid,
+  false,
+  "null tokens must be rejected without crashing"
+);
+assert.equal(
+  validatePenpotSnapshot({
+    fileId: "file-123",
+    boardId: "board-99",
+    extract: { colors: [], typography: [], layout: {}, hierarchy: [{ name: "root" }] },
     warnings: { bad: true },
   }).valid,
   false
@@ -119,15 +138,34 @@ assert.equal(
   validatePenpotSnapshot({
     fileId: "file-123",
     boardId: "board-99",
-    extract: { colors: [], typography: [], layout: {}, hierarchy: [null] },
+    extract: { colors: [], typography: [], layout: {}, hierarchy: [{ name: "root", children: [null] }] },
   }).valid,
-  false
+  false,
+  "nested null child must be rejected"
 );
 assert.equal(
   validatePenpotSnapshot({
     fileId: "file-123",
     boardId: "board-99",
-    extract: { colors: [], typography: [], layout: {}, hierarchy: [] },
+    extract: { colors: [null], typography: [], layout: {}, hierarchy: [{ name: "root" }] },
+  }).valid,
+  false,
+  "null color must be rejected"
+);
+assert.equal(
+  validatePenpotSnapshot({
+    fileId: "file-123",
+    boardId: "board-99",
+    extract: { colors: [], typography: [null], layout: {}, hierarchy: [{ name: "root" }] },
+  }).valid,
+  false,
+  "null typography must be rejected"
+);
+assert.equal(
+  validatePenpotSnapshot({
+    fileId: "file-123",
+    boardId: "board-99",
+    extract: { colors: [], typography: [], layout: {}, hierarchy: [{ name: "root" }] },
     tokens: "not-an-object",
   }).valid,
   false
@@ -146,6 +184,7 @@ const script = buildPenpotCaptureScript("board-99", {
 });
 const mockBoard = {
   id: "board-99",
+  pageId: "page-1",
   name: "Home",
   type: "board",
   width: 390,
@@ -175,7 +214,10 @@ const mockBoard = {
 const mockContext = {
   penpot: {
     currentFile: { id: "file-123", revn: 7 },
-    currentPage: { id: "page-1" },
+    currentPage: {
+      id: "page-1",
+      findShapeById: (id) => (id === "board-99" ? mockBoard : null),
+    },
     library: {
       local: {
         tokens: {
@@ -251,6 +293,32 @@ assert.equal(rowCaptured.extract.hierarchy[0].opacity, 0.9);
 assert.equal(rowCaptured.extract.hierarchy[0].color, "#12121229");
 const rowSnippet = generateCodeSnippet(rowCaptured.extract.hierarchy, "compose", "RowCard");
 assert.ok(rowSnippet.includes("Row("), "Row flex direction should generate Compose Row");
+assert.ok(rowSnippet.includes(".alpha(0.9f)"), "Node opacity should generate alpha modifier in Compose");
+
+// Reverse flex layout: children rendered reversed in Compose, React, and HTML
+const reverseBoard = {
+  ...mockBoard,
+  id: "board-reverse",
+  flex: { dir: "row-reverse", columnGap: 8 },
+  children: [
+    { name: "FirstChild", type: "text", characters: "A" },
+    { name: "SecondChild", type: "text", characters: "B" },
+  ],
+};
+const revCaptured = runPenpotScript(buildPenpotCaptureScript("board-reverse"), {
+  ...mockContext,
+  penpotUtils: { findShapeById: () => reverseBoard },
+});
+assert.equal(revCaptured.extract.hierarchy[0].layout.direction, "ROW");
+assert.equal(revCaptured.extract.hierarchy[0].layout.reverse, true);
+const revCompose = generateCodeSnippet(revCaptured.extract.hierarchy, "compose", "RevScreen");
+const firstIdx = revCompose.indexOf("FirstChild");
+const secondIdx = revCompose.indexOf("SecondChild");
+assert.ok(secondIdx < firstIdx, "Reverse layout should render SecondChild before FirstChild in Compose");
+const revReact = generateCodeSnippet(revCaptured.extract.hierarchy, "react", "RevScreen");
+assert.ok(revReact.includes("flex-row-reverse"), "Reverse layout should generate flex-row-reverse in React");
+const revHtml = generateCodeSnippet(revCaptured.extract.hierarchy, "html", "RevScreen");
+assert.ok(revHtml.includes("row-reverse"), "Reverse layout should generate row-reverse in HTML");
 
 const rowUiProps = penpotSnapshotToUiProperties(rowCaptured);
 assert.ok(rowUiProps.some((p) => p.property === "backgroundColor" && p.expected === "#12121229"));
@@ -262,13 +330,15 @@ const opaqueCheck = verifyUiProperties([
 ]);
 assert.equal(opaqueCheck.passed, false);
 
-// Text link discovery: extracts Penpot board URLs and snapshot paths
+// Text link discovery: extracts Penpot board URLs (cloud & self-hosted) and snapshot paths
 const discoveredFromText = extractDesignLinksFromText(
-  "Work item design: https://design.penpot.app/#/workspace/p/f?board-id=board-99 and .workflow/tasks/t1/evidence/test.penpot-snapshot.json"
+  "Work item design: https://design.penpot.app/#/workspace/p/f?board-id=board-99, self-host https://penpot.example/#/workspace/p/f?board-id=board-sh, and .workflow/tasks/t1/evidence/test.penpot-snapshot.json"
 );
-assert.equal(discoveredFromText.length, 2);
+assert.equal(discoveredFromText.length, 3);
 assert.equal(discoveredFromText[0].provider, "penpot");
 assert.equal(discoveredFromText[1].provider, "penpot");
+assert.equal(discoveredFromText[1].url, "https://penpot.example/#/workspace/p/f?board-id=board-sh");
+assert.equal(discoveredFromText[2].provider, "penpot");
 
 // Negative: missing boardId in Penpot runtime throws NODE_NOT_FOUND
 const missingScript = buildPenpotCaptureScript("board-missing");
@@ -453,6 +523,10 @@ try {
   );
   assert.equal(matchedMulti[0]?.status, "SUCCESS");
   assert.equal(matchedMulti[0]?.revn, 10);
+  assert.ok(
+    matchedMulti[0]?.warnings?.some((w) => w.includes("Conflicting snapshot revisions")),
+    "Conflicting revisions should emit warning"
+  );
 
   const mismatchedFile = resolvePenpotLinks(
     [{ provider: "penpot", url: "https://design.penpot.app/#/workspace/p/file-B?board-id=board-X" }],
@@ -460,6 +534,14 @@ try {
     tmpDir
   );
   assert.equal(mismatchedFile[0]?.status, "API_UNAVAILABLE");
+
+  // Page isolation: URL with page-id=page-2 must reject snapshot without matching pageId
+  const mismatchedPage = resolvePenpotLinks(
+    [{ provider: "penpot", url: "https://design.penpot.app/#/workspace/p/file-A?page-id=page-2&board-id=board-X" }],
+    tmpDir,
+    tmpDir
+  );
+  assert.equal(mismatchedPage[0]?.status, "API_UNAVAILABLE");
 } finally {
   rmSync(tmpDir, { recursive: true, force: true });
 }

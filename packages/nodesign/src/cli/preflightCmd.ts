@@ -131,8 +131,13 @@ export async function handlePreflightCommand(
   for (const pen of resolvedPenpot) {
     if (pen.status !== "SUCCESS") {
       notes.push(`Penpot resolution status: ${pen.status}`);
-    } else if (pen.warnings?.length) {
-      notes.push(...pen.warnings);
+    } else {
+      if (pen.warnings?.length) {
+        notes.push(...pen.warnings);
+      }
+      if (pen.note) {
+        notes.push(pen.note);
+      }
     }
   }
 
