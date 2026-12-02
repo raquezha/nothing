@@ -14,7 +14,7 @@ Execute one functional vertical slice and hand it to the human for review.
 - WRITE: code changes and `WORK.md` -> append to `[LOG]` only.
 - NEVER: edit `[BRIEF]` or `[GRILL]`.
 - NEVER: implement without explicit user instruction.
-- EVIDENCE REJECTION GATE: Before modifying code, `/implement` MUST verify that the target slice is not flagged `[BLOCKED: missing UI/formula evidence]` and evidence status is not `missing`. If blocked, STOP immediately, refuse code changes, surface what evidence is missing (direct Zeplin screen link `https://zpl.io/<id>`, direct Figma frame URL, or formula spec), and ask the human for explicit clarification or override. Never guess product UI or formula truth around a blocked state.
+- EVIDENCE REJECTION GATE: Before modifying code, `/implement` MUST verify that the target slice is not flagged `[BLOCKED: missing UI/formula evidence]` and evidence status is not `missing`. If blocked, STOP immediately, refuse code changes, surface what evidence is missing (direct Zeplin screen link `https://zpl.io/<id>`, direct Figma frame URL, direct Penpot board URL, or formula spec), and ask the human for explicit clarification or override. Never guess product UI or formula truth around a blocked state.
 - NEVER: add `Signed-off-by`; only the human can certify DCO.
 - NEVER: freestyle PR/MR descriptions; use the Draft PR/MR body contract below.
 - NEVER: prefix the title with `Draft:` when passing `--draft` to `gh` or `glab` (e.g. pass `--title "feat(...): ..."` not `--title "Draft: feat(...): ..."`). `glab mr create --draft` automatically prepends `Draft: `, causing duplicate `Draft: Draft: `.

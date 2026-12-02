@@ -31,6 +31,7 @@ export interface FigmaLayoutSpec {
   x?: number;
   y?: number;
   direction?: string;
+  reverse?: boolean;
   gap?: number;
   padding?: { top?: number; right?: number; bottom?: number; left?: number };
 }
@@ -40,6 +41,8 @@ export interface FigmaNodeSpec {
   type?: string;
   text?: string;
   color?: string;
+  opacity?: number;
+  tokens?: Record<string, unknown>;
   font?: {
     fontFamily?: string;
     fontSize?: number;

@@ -72,9 +72,43 @@ function validateNoDesignTokenTree(node, pathSegments = []) {
   }
 }
 
-const sampleSiteTokens = "/Users/raquezha/RQZ/personal/site/tokens/raquezha-net.tokens.json";
-if (fs.existsSync(sampleSiteTokens)) {
-  const tokenTree = JSON.parse(fs.readFileSync(sampleSiteTokens, "utf8"));
+const sampleValidTokens = {
+  colors: {
+    solid: {
+      paper: {
+        "100": {
+          $type: "color",
+          $value: "#fdfdfc",
+          $extensions: { "com.nodesign": { collection: "Tokens: Primitive", mode: "Value", scopes: [] } },
+        },
+      },
+    },
+    content: {
+      "nav-default": {
+        $type: "color",
+        $value: "{colors.solid.paper.100}",
+        $description: "Navigation default link color",
+        $extensions: {
+          "com.nodesign": {
+            collection: "Color: Semantic",
+            mode: "Light",
+            scopes: ["TEXT_FILL"],
+            codeSyntax: {
+              WEB: "--content-nav-default",
+              ANDROID: "AppColors.contentNavDefault",
+              iOS: "AppColors.contentNavDefault",
+            },
+          },
+        },
+      },
+    },
+  },
+};
+validateNoDesignTokenTree(sampleValidTokens);
+
+const externalSiteTokens = process.env.NODESIGN_TEST_SITE_TOKENS;
+if (externalSiteTokens && fs.existsSync(externalSiteTokens)) {
+  const tokenTree = JSON.parse(fs.readFileSync(externalSiteTokens, "utf8"));
   validateNoDesignTokenTree(tokenTree);
 }
 

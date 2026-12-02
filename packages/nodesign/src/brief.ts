@@ -7,6 +7,7 @@ import type {
 import { buildStackAwareDirective } from "./stack/directive.js";
 import type { ZeplinResolutionResult } from "./zeplin.js";
 import type { FigmaResolutionResult } from "./figma.js";
+import { parsePenpotUrl, type PenpotResolutionResult } from "./penpot.js";
 
 export { formatDesignBrief } from "./briefFormatter.js";
 
@@ -40,6 +41,37 @@ export function parseDesignLink(rawUrl: string): {
     return {
       link: { provider: "zeplin", url, label: "Zeplin screen" },
       status: "ready",
+    };
+  }
+
+  const penpot = parsePenpotUrl(url);
+  if (penpot.isPenpot) {
+    if (penpot.hasInvalidRevn) {
+      return {
+        link: {
+          provider: "penpot",
+          url,
+          label: "Penpot board",
+        },
+        status: "ambiguous",
+        note: `Invalid Penpot revision parameter: '${penpot.rawRevn}'. Expected non-negative integer.`,
+      };
+    }
+    const hasBoard = Boolean(penpot.isSnapshotPath || penpot.boardId);
+    return {
+      link: {
+        provider: "penpot",
+        url,
+        label: penpot.isSnapshotPath
+          ? "Penpot snapshot"
+          : hasBoard
+          ? "Penpot board"
+          : "Penpot file/canvas",
+      },
+      status: hasBoard ? "ready" : "ambiguous",
+      note: hasBoard
+        ? undefined
+        : "Penpot URL missing board-id parameter for direct layout truth",
     };
   }
 
@@ -101,19 +133,24 @@ export function determineEvidenceStatus(
   links: DesignLink[],
   uiSensitive: boolean,
   screens: ZeplinResolutionResult[] = [],
-  frames: FigmaResolutionResult[] = []
+  frames: FigmaResolutionResult[] = [],
+  penpotFrames: PenpotResolutionResult[] = []
 ): EvidenceStatus {
   if (!uiSensitive) return "ready";
   if (links.length === 0) return "missing";
 
   let zeplinIndex = 0;
   let figmaIndex = 0;
+  let penpotIndex = 0;
   for (const link of links) {
     const screen = link.provider === "zeplin" ? screens[zeplinIndex++] : undefined;
     const frame = link.provider === "figma" ? frames[figmaIndex++] : undefined;
+    const penpot = link.provider === "penpot" ? penpotFrames[penpotIndex++] : undefined;
     if (
       parseDesignLink(link.url).status === "ready" &&
-      (screen?.status === "SUCCESS" || frame?.status === "SUCCESS")
+      (screen?.status === "SUCCESS" ||
+        frame?.status === "SUCCESS" ||
+        penpot?.status === "SUCCESS")
     ) return "ready";
   }
   return "ambiguous";

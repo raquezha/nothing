@@ -1,5 +1,6 @@
 import type { ZeplinResolutionResult } from "./zeplin.js";
 import type { FigmaResolutionResult } from "./figma.js";
+import type { PenpotResolutionResult } from "./penpot.js";
 
 /** Evidence status for design assets. */
 export type EvidenceStatus = "missing" | "ambiguous" | "ready";
@@ -38,7 +39,7 @@ export type AndroidUIStack =
 
 /** A link to a design source (Zeplin screen, Figma frame, etc.). */
 export interface DesignLink {
-  provider: "zeplin" | "figma" | "other";
+  provider: "zeplin" | "figma" | "penpot" | "other";
   url: string;
   label?: string;
 }
@@ -77,6 +78,8 @@ export interface PreflightResult {
   resolvedScreens?: ZeplinResolutionResult[];
   /** Figma link resolutions collected during preflight. */
   resolvedFigma?: FigmaResolutionResult[];
+  /** Penpot link/snapshot resolutions collected during preflight. */
+  resolvedPenpot?: PenpotResolutionResult[];
   /** Existing reusable UI components discovered in the repo. */
   components: ComponentFact[];
   /** Human-readable notes about what is missing or ambiguous. */

@@ -17,6 +17,8 @@ import {
   findWorkflowTaskPath,
   resolveZeplinLinks,
   resolveFigmaLinks,
+  discoverPenpotSnapshots,
+  resolvePenpotLinks,
 } from "./resolvers.js";
 
 export async function handlePreflightCommand(
@@ -80,6 +82,18 @@ export async function handlePreflightCommand(
         `Discovered ${addedCount} design link(s) in active task workspace`
       );
     }
+    const evidenceDir = path.join(taskPath, "evidence");
+    if (designLinks.length === 0) {
+      for (const snapPath of discoverPenpotSnapshots(evidenceDir)) {
+        if (!designLinks.some((l) => l.url === snapPath)) {
+          designLinks.push({
+            provider: "penpot",
+            url: snapPath,
+            label: "Penpot snapshot",
+          });
+        }
+      }
+    }
   }
 
   const renderDir = args.out
@@ -108,10 +122,33 @@ export async function handlePreflightCommand(
       notes.push(`Figma resolution status: ${fig.status}`);
   }
 
+  const evidenceDir = taskPath ? path.join(taskPath, "evidence") : undefined;
+  const resolvedPenpot = resolvePenpotLinks(
+    designLinks,
+    args.path,
+    evidenceDir
+  );
+  for (const pen of resolvedPenpot) {
+    if (pen.status !== "SUCCESS") {
+      notes.push(`Penpot resolution status: ${pen.status}`);
+    } else {
+      if (pen.warnings?.length) {
+        notes.push(...pen.warnings);
+      }
+      if (pen.note) {
+        notes.push(pen.note);
+      }
+    }
+  }
+
   const uiSensitive =
     inspection.androidUIStack !== "n/a" || designLinks.length > 0;
   const evidenceStatus = determineEvidenceStatus(
-    designLinks, uiSensitive, resolvedScreens, resolvedFigma
+    designLinks,
+    uiSensitive,
+    resolvedScreens,
+    resolvedFigma,
+    resolvedPenpot
   );
 
   const preflight: PreflightResult = {
@@ -122,6 +159,7 @@ export async function handlePreflightCommand(
     designLinks,
     resolvedScreens: resolvedScreens.length ? resolvedScreens : undefined,
     resolvedFigma: resolvedFigma.length ? resolvedFigma : undefined,
+    resolvedPenpot: resolvedPenpot.length ? resolvedPenpot : undefined,
     components: inspection.components,
     notes,
   };

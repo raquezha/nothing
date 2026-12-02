@@ -8,7 +8,7 @@ import { fetchClipboard } from "./server.js";
 
 type Tunnel = { socket: string; token: string };
 
-export function tunnel(configPath = join(homedir(), ".cache", "nopaste", "tunnel.json")): Tunnel | undefined {
+export function tunnel(configPath = process.env.NOPASTE_CONFIG_PATH || join(homedir(), ".cache", "nopaste", "tunnel.json")): Tunnel | undefined {
   if (process.env.NOPASTE_SOCKET && process.env.NOPASTE_TOKEN) return { socket: process.env.NOPASTE_SOCKET, token: process.env.NOPASTE_TOKEN };
   try {
     const value = JSON.parse(readFileSync(configPath, "utf8"));

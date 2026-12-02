@@ -33,6 +33,7 @@ export interface ZeplinLayoutSpec {
   x?: number;
   y?: number;
   direction?: string;
+  reverse?: boolean;
   gap?: number;
   padding?: { top?: number; right?: number; bottom?: number; left?: number };
 }
@@ -42,6 +43,7 @@ export interface ZeplinNodeSpec {
   type?: string;
   text?: string;
   color?: string;
+  opacity?: number;
   font?: {
     fontFamily?: string;
     fontSize?: number;
