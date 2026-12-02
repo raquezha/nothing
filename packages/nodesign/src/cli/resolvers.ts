@@ -127,6 +127,28 @@ export function resolvePenpotLinks(
         const best = candidates[0];
         const rel = path.relative(baseDir, best.snapPath);
 
+        if (
+          parsed.revn !== undefined &&
+          (best.res.revn === undefined || best.res.revn < parsed.revn)
+        ) {
+          results.push({
+            status: "AMBIGUOUS_URL",
+            normalizedStatus: "AMBIGUOUS_URL",
+            url: link.url,
+            fileId: parsed.fileId,
+            pageId: parsed.pageId,
+            boardId: parsed.boardId,
+            errorDescription: `Snapshot for board ${
+              parsed.boardId
+            } is stale (snapshot revn ${
+              best.res.revn ?? "unknown"
+            } < expected revn ${
+              parsed.revn
+            }). Capture an updated snapshot via Penpot MCP.`,
+          });
+          continue;
+        }
+
         const notes = [
           best.res.note,
           `Resolved from local snapshot: ${rel}`,

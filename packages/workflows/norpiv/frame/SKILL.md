@@ -24,7 +24,7 @@ Turn raw task context into the stable "what/why" brief.
 4. Classify task evidence requirements:
    - **Evidence Category**: `UI-sensitive` (UI components, screens, layout), `Formula-sensitive` (math, rate tables, tier logic), or `Backend-safe` (pure backend, refactoring, infra).
    - **Evidence Status**: `present`, `missing`, or `n/a`.
-   - **UI Evidence Rule**: `present` requires a direct Zeplin screen URL (`https://zpl.io/<id>` or `*.zeplin.io/.../screen/...`), direct Figma screen/frame URL (`https://figma.com/design/...` with `node-id` / frame parameter), or direct Penpot board URL (`https://design.penpot.app/...` with `board-id` parameter, backed by a local `.penpot-snapshot.json`) on the source ticket. Attachments, screenshots, generic project links, and links on parent/linked tickets do NOT satisfy `present` (parent links are logged as repair hints).
+   - **UI Evidence Rule**: `present` requires a direct Zeplin screen URL (`https://zpl.io/<id>` or `*.zeplin.io/.../screen/...`) or direct Figma screen/frame URL (`https://figma.com/design/...` with `node-id` / frame parameter) on the source ticket. Attachments, screenshots, generic project links, and links on parent/linked tickets do NOT satisfy `present` (parent links are logged as repair hints).
    - **Formula Evidence Rule**: `present` requires explicit formula spec, truth table, or exact logic definition on ticket.
    - **Backend-safe Exemption**: Evidence status is `n/a`.
 5. Create or replace only the `[BRIEF]` section with:

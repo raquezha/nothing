@@ -59,6 +59,7 @@ export interface ParsedPenpotUrl {
   fileId?: string;
   pageId?: string;
   boardId?: string;
+  revn?: number;
 }
 
 export function parsePenpotUrl(rawUrl: string): ParsedPenpotUrl {
@@ -99,6 +100,11 @@ export function parsePenpotUrl(rawUrl: string): ParsedPenpotUrl {
   const paramFileId = getParam(["file-id", "fileId"]);
   const paramBoardId = getParam(["board-id", "boardId"]);
   const paramPageId = getParam(["page-id", "pageId"]);
+  const paramRevnStr = getParam(["revn", "rev", "version"]);
+  const paramRevn =
+    paramRevnStr && /^\d+$/.test(paramRevnStr)
+      ? parseInt(paramRevnStr, 10)
+      : undefined;
 
   if (!isPenpotHost && !hasPenpotRoute && !(paramFileId && paramBoardId)) {
     return { isPenpot: false };
@@ -117,6 +123,7 @@ export function parsePenpotUrl(rawUrl: string): ParsedPenpotUrl {
     fileId,
     pageId: paramPageId,
     boardId: paramBoardId,
+    revn: paramRevn,
   };
 }
 
@@ -186,6 +193,60 @@ function validateHierarchyNodes(nodes: unknown[]): { valid: boolean; error?: str
             error: `Penpot snapshot node '${n.name}' layout.${prop} must be a number.`,
           };
         }
+      }
+      if (l.padding !== undefined) {
+        if (!l.padding || typeof l.padding !== "object" || Array.isArray(l.padding)) {
+          return {
+            valid: false,
+            error: `Penpot snapshot node '${n.name}' layout.padding must be an object.`,
+          };
+        }
+        const p = l.padding as Record<string, unknown>;
+        for (const side of ["top", "right", "bottom", "left"]) {
+          if (p[side] !== undefined && typeof p[side] !== "number") {
+            return {
+              valid: false,
+              error: `Penpot snapshot node '${n.name}' layout.padding.${side} must be a number.`,
+            };
+          }
+        }
+      }
+    }
+    if (n.font !== undefined) {
+      if (!n.font || typeof n.font !== "object" || Array.isArray(n.font)) {
+        return {
+          valid: false,
+          error: `Penpot snapshot node '${n.name}' has invalid font object.`,
+        };
+      }
+      const fo = n.font as Record<string, unknown>;
+      if (fo.fontFamily !== undefined && typeof fo.fontFamily !== "string") {
+        return {
+          valid: false,
+          error: `Penpot snapshot node '${n.name}' font.fontFamily must be a string.`,
+        };
+      }
+      if (fo.fontSize !== undefined && typeof fo.fontSize !== "number") {
+        return {
+          valid: false,
+          error: `Penpot snapshot node '${n.name}' font.fontSize must be a number.`,
+        };
+      }
+      if (
+        fo.fontWeight !== undefined &&
+        typeof fo.fontWeight !== "number" &&
+        typeof fo.fontWeight !== "string"
+      ) {
+        return {
+          valid: false,
+          error: `Penpot snapshot node '${n.name}' font.fontWeight must be a number or string.`,
+        };
+      }
+      if (fo.lineHeight !== undefined && typeof fo.lineHeight !== "number") {
+        return {
+          valid: false,
+          error: `Penpot snapshot node '${n.name}' font.lineHeight must be a number.`,
+        };
       }
     }
     if (n.children !== undefined) {
@@ -295,6 +356,34 @@ export function validatePenpotSnapshot(
       return {
         valid: false,
         error: "Penpot snapshot extract.typography color must be a string.",
+      };
+    }
+    if (
+      to.fontWeight !== undefined &&
+      typeof to.fontWeight !== "number" &&
+      typeof to.fontWeight !== "string"
+    ) {
+      return {
+        valid: false,
+        error: "Penpot snapshot extract.typography fontWeight must be a number or string.",
+      };
+    }
+    if (to.fontFamily !== undefined && typeof to.fontFamily !== "string") {
+      return {
+        valid: false,
+        error: "Penpot snapshot extract.typography fontFamily must be a string.",
+      };
+    }
+    if (to.text !== undefined && typeof to.text !== "string") {
+      return {
+        valid: false,
+        error: "Penpot snapshot extract.typography text must be a string.",
+      };
+    }
+    if (to.lineHeight !== undefined && typeof to.lineHeight !== "number") {
+      return {
+        valid: false,
+        error: "Penpot snapshot extract.typography lineHeight must be a number.",
       };
     }
   }

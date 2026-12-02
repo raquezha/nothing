@@ -188,6 +188,42 @@ assert.equal(
   false,
   "non-numeric node opacity must be rejected"
 );
+assert.equal(
+  validatePenpotSnapshot({
+    fileId: "file-123",
+    boardId: "board-99",
+    extract: { colors: [], typography: [], layout: {}, hierarchy: [{ name: "root", font: { fontWeight: {} } }] },
+  }).valid,
+  false,
+  "malformed font object with non-primitive fontWeight must be rejected"
+);
+assert.equal(
+  validatePenpotSnapshot({
+    fileId: "file-123",
+    boardId: "board-99",
+    extract: { colors: [], typography: [], layout: {}, hierarchy: [{ name: "root", font: { fontSize: "16" } }] },
+  }).valid,
+  false,
+  "string fontSize must be rejected"
+);
+assert.equal(
+  validatePenpotSnapshot({
+    fileId: "file-123",
+    boardId: "board-99",
+    extract: { colors: [], typography: [], layout: {}, hierarchy: [{ name: "root", layout: { padding: { top: "16" } } }] },
+  }).valid,
+  false,
+  "string padding must be rejected"
+);
+assert.equal(
+  validatePenpotSnapshot({
+    fileId: "file-123",
+    boardId: "board-99",
+    extract: { colors: [], typography: [{ fontWeight: {} }], layout: {}, hierarchy: [{ name: "root" }] },
+  }).valid,
+  false,
+  "malformed typography fontWeight must be rejected"
+);
 
 // 7. Regression: unrelated URL stays "other" / "ambiguous"
 const otherLink = parseDesignLink("https://example.com/design/123");
@@ -570,6 +606,18 @@ try {
   );
   assert.equal(matchedSingle[0]?.status, "SUCCESS");
   assert.equal(matchedSingle[0]?.revn, 10);
+
+  // Stale snapshot rejection: URL requires revn=15 but snapshot is revn=10
+  const staleRes = resolvePenpotLinks(
+    [{ provider: "penpot", url: "https://design.penpot.app/#/workspace/p/file-A?board-id=board-X&revn=15" }],
+    tmpDir,
+    tmpDir
+  );
+  assert.equal(staleRes[0]?.status, "AMBIGUOUS_URL");
+  assert.ok(
+    staleRes[0]?.errorDescription?.includes("stale"),
+    "Stale snapshot should return AMBIGUOUS_URL with staleness description"
+  );
 
   const mismatchedFile = resolvePenpotLinks(
     [{ provider: "penpot", url: "https://design.penpot.app/#/workspace/p/file-B?board-id=board-X" }],
