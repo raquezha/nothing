@@ -459,6 +459,15 @@ export function buildPenpotCaptureScript(
     : "undefined";
 
   return `return (() => {
+  const toNum = (val) => {
+    if (val === undefined || val === null || val === "") return undefined;
+    if (typeof val === "number") return Number.isFinite(val) ? val : undefined;
+    if (typeof val === "string") {
+      const n = Number(val);
+      return Number.isFinite(n) ? n : undefined;
+    }
+    return undefined;
+  };
   const boardId = ${JSON.stringify(id)};
   const board = penpotUtils.findShapeById(boardId);
   if (!board) {
@@ -506,10 +515,10 @@ export function buildPenpotCaptureScript(
     const primaryFill = fills.find((f) => f && f.fillColor);
     if (primaryFill) addColor(primaryFill.fillColor, primaryFill.fillOpacity);
     const layout = {
-      width: shape.width,
-      height: shape.height,
-      x: shape.x,
-      y: shape.y,
+      width: toNum(shape.width) !== undefined ? toNum(shape.width) : shape.width,
+      height: toNum(shape.height) !== undefined ? toNum(shape.height) : shape.height,
+      x: toNum(shape.x) !== undefined ? toNum(shape.x) : shape.x,
+      y: toNum(shape.y) !== undefined ? toNum(shape.y) : shape.y,
     };
     if (shape.flex) {
       const dir = shape.flex.dir ? String(shape.flex.dir).toUpperCase() : "";
@@ -517,20 +526,22 @@ export function buildPenpotCaptureScript(
       if (dir.includes("REVERSE")) {
         layout.reverse = true;
       }
-      layout.gap = dir.includes("ROW") ? shape.flex.columnGap : shape.flex.rowGap;
+      const rawGap = dir.includes("ROW") ? shape.flex.columnGap : shape.flex.rowGap;
+      const parsedGap = toNum(rawGap);
+      layout.gap = parsedGap !== undefined ? parsedGap : rawGap;
       layout.padding = {
-        top: shape.flex.topPadding,
-        right: shape.flex.rightPadding,
-        bottom: shape.flex.bottomPadding,
-        left: shape.flex.leftPadding,
+        top: toNum(shape.flex.topPadding) !== undefined ? toNum(shape.flex.topPadding) : shape.flex.topPadding,
+        right: toNum(shape.flex.rightPadding) !== undefined ? toNum(shape.flex.rightPadding) : shape.flex.rightPadding,
+        bottom: toNum(shape.flex.bottomPadding) !== undefined ? toNum(shape.flex.bottomPadding) : shape.flex.bottomPadding,
+        left: toNum(shape.flex.leftPadding) !== undefined ? toNum(shape.flex.leftPadding) : shape.flex.leftPadding,
       };
     }
     if (shape.grid) {
       layout.grid = {
         rows: shape.grid.rows,
         columns: shape.grid.columns,
-        rowGap: shape.grid.rowGap,
-        columnGap: shape.grid.columnGap,
+        rowGap: toNum(shape.grid.rowGap) !== undefined ? toNum(shape.grid.rowGap) : shape.grid.rowGap,
+        columnGap: toNum(shape.grid.columnGap) !== undefined ? toNum(shape.grid.columnGap) : shape.grid.columnGap,
       };
     }
     const node = {
@@ -556,17 +567,19 @@ export function buildPenpotCaptureScript(
     }
     if (shape.type === "text") {
       node.text = shape.characters;
+      const parsedFontSize = toNum(shape.fontSize);
+      const parsedLineHeight = toNum(shape.lineHeight);
       node.font = {
         fontFamily: shape.fontFamily,
-        fontSize: shape.fontSize,
+        fontSize: parsedFontSize !== undefined ? parsedFontSize : shape.fontSize,
         fontWeight: shape.fontWeight,
       };
       typography.push({
         text: shape.characters,
         fontFamily: shape.fontFamily,
         fontWeight: shape.fontWeight,
-        fontSize: shape.fontSize,
-        lineHeight: shape.lineHeight,
+        fontSize: parsedFontSize !== undefined ? parsedFontSize : shape.fontSize,
+        lineHeight: parsedLineHeight !== undefined ? parsedLineHeight : shape.lineHeight,
         color: node.color,
       });
     }

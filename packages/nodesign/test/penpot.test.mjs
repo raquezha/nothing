@@ -287,9 +287,9 @@ const mockBoard = {
       y: 16,
       characters: "Welcome",
       fontFamily: "Inter",
-      fontSize: 20,
+      fontSize: "20",
       fontWeight: "600",
-      lineHeight: 28,
+      lineHeight: "28",
       fills: [{ fillColor: "#121212", fillOpacity: 0.8 }],
     },
   ],
@@ -334,6 +334,10 @@ assert.equal(captured.revn, 7);
 assert.equal(captured.tokens.alphaMismatches.length, 1);
 assert.equal(captured.warnings.length, 1);
 assert.equal(captured.extract.typography[0].text, "Welcome");
+assert.equal(typeof captured.extract.typography[0].fontSize, "number");
+assert.equal(captured.extract.typography[0].fontSize, 20);
+assert.equal(typeof captured.extract.hierarchy[0].children[0].font.fontSize, "number");
+assert.equal(captured.extract.hierarchy[0].children[0].font.fontSize, 20);
 assert.ok(Array.isArray(captured.tokens.catalog));
 assert.equal(captured.tokens.catalog[0]?.name, "surface.overlay");
 
