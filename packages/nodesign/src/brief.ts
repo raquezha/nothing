@@ -46,6 +46,17 @@ export function parseDesignLink(rawUrl: string): {
 
   const penpot = parsePenpotUrl(url);
   if (penpot.isPenpot) {
+    if (penpot.hasInvalidRevn) {
+      return {
+        link: {
+          provider: "penpot",
+          url,
+          label: "Penpot board",
+        },
+        status: "ambiguous",
+        note: `Invalid Penpot revision parameter: '${penpot.rawRevn}'. Expected non-negative integer.`,
+      };
+    }
     const hasBoard = Boolean(penpot.isSnapshotPath || penpot.boardId);
     return {
       link: {

@@ -81,6 +81,18 @@ export function resolvePenpotLinks(
   for (const link of designLinks) {
     if (link.provider !== "penpot") continue;
     const parsed = parsePenpotUrl(link.url);
+    if (parsed.hasInvalidRevn) {
+      results.push({
+        status: "AMBIGUOUS_URL",
+        normalizedStatus: "AMBIGUOUS_URL",
+        url: link.url,
+        fileId: parsed.fileId,
+        pageId: parsed.pageId,
+        boardId: parsed.boardId,
+        errorDescription: `Invalid Penpot revision parameter: '${parsed.rawRevn}'. Revision must be a non-negative integer.`,
+      });
+      continue;
+    }
     if (parsed.isSnapshotPath) {
       results.push(resolvePenpotSnapshot(link.url, baseDir));
       continue;
@@ -151,7 +163,7 @@ export function resolvePenpotLinks(
 
         const notes = [
           best.res.note,
-          `Resolved from local snapshot: ${rel}`,
+          `Offline evidence lock selected: ${rel} (revn ${best.res.revn ?? "unknown"}). Live freshness unverified against remote Penpot server.`,
           candidates.length > 1
             ? `Multiple matching snapshots found (${candidates.length}); selected latest revn ${best.res.revn ?? "unknown"}.`
             : undefined,

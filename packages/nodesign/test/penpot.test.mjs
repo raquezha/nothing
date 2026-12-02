@@ -51,6 +51,16 @@ const linkFileOnly = parseDesignLink(fileOnlyUrl);
 assert.equal(linkFileOnly.link.provider, "penpot");
 assert.equal(linkFileOnly.status, "ambiguous");
 
+// 4b. Negative: Penpot URL with invalid revn parameter -> ambiguous
+const invalidRevnUrl =
+  "https://design.penpot.app/#/workspace/proj-1/file-123?board-id=board-99&revn=invalid";
+const parsedInvalidRevn = parsePenpotUrl(invalidRevnUrl);
+assert.equal(parsedInvalidRevn.hasInvalidRevn, true);
+assert.equal(parsedInvalidRevn.rawRevn, "invalid");
+const linkInvalidRevn = parseDesignLink(invalidRevnUrl);
+assert.equal(linkInvalidRevn.status, "ambiguous");
+assert.ok(linkInvalidRevn.note?.includes("Invalid Penpot revision parameter"));
+
 // 5. determineEvidenceStatus: ready only with board-level link + SUCCESS resolution
 assert.equal(
   determineEvidenceStatus([linkCloud.link], true, [], [], [
@@ -559,6 +569,20 @@ try {
 
   const urlMatchedBrief = runPreflight(["--url", cloudBoardUrl]);
   assert.equal(urlMatchedBrief.preflight.evidenceStatus, "ready");
+  assert.ok(
+    urlMatchedBrief.preflight.notes?.some((n) =>
+      n.includes("Offline evidence lock selected")
+    ),
+    "Preflight notes must indicate offline evidence lock selection"
+  );
+
+  // Negative: invalid revn in preflight -> ambiguous
+  const invalidRevnBrief = runPreflight(["--url", invalidRevnUrl]);
+  assert.equal(invalidRevnBrief.preflight.evidenceStatus, "ambiguous");
+  assert.equal(
+    invalidRevnBrief.preflight.resolvedPenpot?.[0]?.status,
+    "AMBIGUOUS_URL"
+  );
 
   // Regression: unrelated snapshot must NOT satisfy a requested board or file-only url
   const unrelatedBoardBrief = runPreflight([

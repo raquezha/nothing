@@ -60,6 +60,8 @@ export interface ParsedPenpotUrl {
   pageId?: string;
   boardId?: string;
   revn?: number;
+  hasInvalidRevn?: boolean;
+  rawRevn?: string;
 }
 
 export function parsePenpotUrl(rawUrl: string): ParsedPenpotUrl {
@@ -101,6 +103,8 @@ export function parsePenpotUrl(rawUrl: string): ParsedPenpotUrl {
   const paramBoardId = getParam(["board-id", "boardId"]);
   const paramPageId = getParam(["page-id", "pageId"]);
   const paramRevnStr = getParam(["revn", "rev", "version"]);
+  const hasInvalidRevn =
+    paramRevnStr !== undefined && !/^\d+$/.test(paramRevnStr);
   const paramRevn =
     paramRevnStr && /^\d+$/.test(paramRevnStr)
       ? parseInt(paramRevnStr, 10)
@@ -124,6 +128,8 @@ export function parsePenpotUrl(rawUrl: string): ParsedPenpotUrl {
     pageId: paramPageId,
     boardId: paramBoardId,
     revn: paramRevn,
+    hasInvalidRevn,
+    rawRevn: paramRevnStr,
   };
 }
 
