@@ -210,6 +210,15 @@ assert.equal(
   validatePenpotSnapshot({
     fileId: "file-123",
     boardId: "board-99",
+    extract: { colors: [], typography: [], layout: { padding: { top: {} } }, hierarchy: [{ name: "root" }] },
+  }).valid,
+  false,
+  "root layout padding with non-number side must be rejected"
+);
+assert.equal(
+  validatePenpotSnapshot({
+    fileId: "file-123",
+    boardId: "board-99",
     extract: { colors: [], typography: [], layout: {}, hierarchy: [{ name: "root", layout: { padding: { top: "16" } } }] },
   }).valid,
   false,

@@ -127,6 +127,57 @@ export function parsePenpotUrl(rawUrl: string): ParsedPenpotUrl {
   };
 }
 
+function validateLayoutSpec(
+  layout: unknown,
+  contextName: string
+): { valid: boolean; error?: string } {
+  if (!layout || typeof layout !== "object" || Array.isArray(layout)) {
+    return {
+      valid: false,
+      error: `Penpot snapshot ${contextName} has invalid layout object.`,
+    };
+  }
+  const l = layout as Record<string, unknown>;
+  if (l.direction !== undefined && typeof l.direction !== "string") {
+    return {
+      valid: false,
+      error: `Penpot snapshot ${contextName} layout.direction must be a string.`,
+    };
+  }
+  if (l.reverse !== undefined && typeof l.reverse !== "boolean") {
+    return {
+      valid: false,
+      error: `Penpot snapshot ${contextName} layout.reverse must be a boolean.`,
+    };
+  }
+  for (const prop of ["width", "height", "x", "y", "gap"]) {
+    if (l[prop] !== undefined && typeof l[prop] !== "number") {
+      return {
+        valid: false,
+        error: `Penpot snapshot ${contextName} layout.${prop} must be a number.`,
+      };
+    }
+  }
+  if (l.padding !== undefined) {
+    if (!l.padding || typeof l.padding !== "object" || Array.isArray(l.padding)) {
+      return {
+        valid: false,
+        error: `Penpot snapshot ${contextName} layout.padding must be an object.`,
+      };
+    }
+    const p = l.padding as Record<string, unknown>;
+    for (const side of ["top", "right", "bottom", "left"]) {
+      if (p[side] !== undefined && typeof p[side] !== "number") {
+        return {
+          valid: false,
+          error: `Penpot snapshot ${contextName} layout.padding.${side} must be a number.`,
+        };
+      }
+    }
+  }
+  return { valid: true };
+}
+
 function validateHierarchyNodes(nodes: unknown[]): { valid: boolean; error?: string } {
   for (const node of nodes) {
     if (!node || typeof node !== "object" || Array.isArray(node)) {
@@ -167,50 +218,8 @@ function validateHierarchyNodes(nodes: unknown[]): { valid: boolean; error?: str
       };
     }
     if (n.layout !== undefined) {
-      if (!n.layout || typeof n.layout !== "object" || Array.isArray(n.layout)) {
-        return {
-          valid: false,
-          error: `Penpot snapshot node '${n.name}' has invalid layout object.`,
-        };
-      }
-      const l = n.layout as Record<string, unknown>;
-      if (l.direction !== undefined && typeof l.direction !== "string") {
-        return {
-          valid: false,
-          error: `Penpot snapshot node '${n.name}' layout.direction must be a string.`,
-        };
-      }
-      if (l.reverse !== undefined && typeof l.reverse !== "boolean") {
-        return {
-          valid: false,
-          error: `Penpot snapshot node '${n.name}' layout.reverse must be a boolean.`,
-        };
-      }
-      for (const prop of ["width", "height", "x", "y", "gap"]) {
-        if (l[prop] !== undefined && typeof l[prop] !== "number") {
-          return {
-            valid: false,
-            error: `Penpot snapshot node '${n.name}' layout.${prop} must be a number.`,
-          };
-        }
-      }
-      if (l.padding !== undefined) {
-        if (!l.padding || typeof l.padding !== "object" || Array.isArray(l.padding)) {
-          return {
-            valid: false,
-            error: `Penpot snapshot node '${n.name}' layout.padding must be an object.`,
-          };
-        }
-        const p = l.padding as Record<string, unknown>;
-        for (const side of ["top", "right", "bottom", "left"]) {
-          if (p[side] !== undefined && typeof p[side] !== "number") {
-            return {
-              valid: false,
-              error: `Penpot snapshot node '${n.name}' layout.padding.${side} must be a number.`,
-            };
-          }
-        }
-      }
+      const nodeLayoutRes = validateLayoutSpec(n.layout, `node '${n.name}'`);
+      if (!nodeLayoutRes.valid) return nodeLayoutRes;
     }
     if (n.font !== undefined) {
       if (!n.font || typeof n.font !== "object" || Array.isArray(n.font)) {
@@ -294,6 +303,11 @@ export function validatePenpotSnapshot(
       error:
         "Penpot snapshot extract must include colors, typography, layout, and hierarchy.",
     };
+  }
+
+  const rootLayoutRes = validateLayoutSpec(extract.layout, "extract.layout");
+  if (!rootLayoutRes.valid) {
+    return { valid: false, error: rootLayoutRes.error! };
   }
 
   if (extract.hierarchy.length === 0) {

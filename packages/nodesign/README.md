@@ -91,11 +91,14 @@ Download frame screenshot / render asset to disk:
 nodesign extract "https://www.figma.com/design/KEY/FileTitle?node-id=1-2" --render --out ./renders
 ```
 
-### Penpot Snapshot Capture (via Penpot MCP)
+### Penpot Snapshot Capture & Offline Evidence Lock (via Penpot MCP)
 Penpot MCP requires an active, connected browser tab (`MCP -> Connect`). To capture a read-only board snapshot without mutating the design:
 1. Generate the read-only capture script with `buildPenpotCaptureScript("<board-id>")` and run it via Penpot MCP `execute_code`.
 2. Export the board PNG via Penpot MCP `export_shape` into `.workflow/tasks/<task-id>/evidence/<board>.png`.
 3. Save the JSON output as `.workflow/tasks/<task-id>/evidence/<board>.penpot-snapshot.json`.
+
+**Offline Evidence Lock & Freshness Contract:**
+Saved `.penpot-snapshot.json` files in `.workflow/tasks/<task-id>/evidence/` act as offline evidence locks. When preflight runs, matching board snapshots satisfy `evidenceStatus: "ready"` without requiring an active Penpot tab. If the design URL contains an explicit revision parameter (`?revn=<number>` or `?rev=<number>`), preflight verifies `snapshot.revn >= revn`, rejecting older revisions as stale. Conflicting revisions for the same board are rejected as ambiguous until disambiguated.
 
 ### 3. Generate Design Grounding Manifest (Recommended for AI Agents)
 
