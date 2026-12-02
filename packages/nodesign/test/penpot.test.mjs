@@ -61,6 +61,16 @@ const linkInvalidRevn = parseDesignLink(invalidRevnUrl);
 assert.equal(linkInvalidRevn.status, "ambiguous");
 assert.ok(linkInvalidRevn.note?.includes("Invalid Penpot revision parameter"));
 
+// 4c. Negative: Penpot URL with empty revn parameter -> ambiguous
+const emptyRevnUrl =
+  "https://design.penpot.app/#/workspace/proj-1/file-123?board-id=board-99&revn=";
+const parsedEmptyRevn = parsePenpotUrl(emptyRevnUrl);
+assert.equal(parsedEmptyRevn.hasInvalidRevn, true);
+assert.equal(parsedEmptyRevn.rawRevn, "");
+const linkEmptyRevn = parseDesignLink(emptyRevnUrl);
+assert.equal(linkEmptyRevn.status, "ambiguous");
+assert.ok(linkEmptyRevn.note?.includes("Invalid Penpot revision parameter"));
+
 // 5. determineEvidenceStatus: ready only with board-level link + SUCCESS resolution
 assert.equal(
   determineEvidenceStatus([linkCloud.link], true, [], [], [
@@ -581,6 +591,14 @@ try {
   assert.equal(invalidRevnBrief.preflight.evidenceStatus, "ambiguous");
   assert.equal(
     invalidRevnBrief.preflight.resolvedPenpot?.[0]?.status,
+    "AMBIGUOUS_URL"
+  );
+
+  // Negative: empty revn parameter in preflight -> ambiguous
+  const emptyRevnBrief = runPreflight(["--url", emptyRevnUrl]);
+  assert.equal(emptyRevnBrief.preflight.evidenceStatus, "ambiguous");
+  assert.equal(
+    emptyRevnBrief.preflight.resolvedPenpot?.[0]?.status,
     "AMBIGUOUS_URL"
   );
 

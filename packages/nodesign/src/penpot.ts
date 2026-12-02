@@ -88,8 +88,8 @@ export function parsePenpotUrl(rawUrl: string): ParsedPenpotUrl {
 
   const getParam = (keys: string[]): string | undefined => {
     for (const k of keys) {
-      const v = searchParams.get(k) || hashParams.get(k);
-      if (v) return v;
+      if (searchParams.has(k)) return searchParams.get(k) ?? "";
+      if (hashParams.has(k)) return hashParams.get(k) ?? "";
     }
     return undefined;
   };
