@@ -1,5 +1,11 @@
 # @raquezha/nopaste
 
+## 0.2.2
+
+### Patch Changes
+
+- 85f8f96: Support NOPASTE_CONFIG_PATH environment variable for hermetic SSH tunnel config isolation.
+
 ## 0.2.1
 
 ### Patch Changes

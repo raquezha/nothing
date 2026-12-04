@@ -1,5 +1,17 @@
 # @raquezha/norpiv
 
+## 0.4.0
+
+### Minor Changes
+
+- a8fa8ce: Add whatsup skill for instant context rehydration and strengthen invariant preservation in plan and verify workflows.
+
+### Patch Changes
+
+- 85f8f96: Support snapshot-backed Penpot board URLs in RPIV UI evidence rules across frame, grill-with-docs, plan, and implement.
+- Updated dependencies [85f8f96]
+  - @raquezha/nodesign@0.4.0
+
 ## 0.3.11
 
 ### Patch Changes

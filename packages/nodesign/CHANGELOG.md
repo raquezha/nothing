@@ -1,5 +1,11 @@
 # @raquezha/nodesign
 
+## 0.4.0
+
+### Minor Changes
+
+- 85f8f96: Add snapshot-backed Penpot support for URL/schema recognition, read-only MCP capture script, extract (--manifest, --code, --json, --markdown), properties verification bridge, and task-scoped preflight resolution.
+
 ## 0.3.0
 
 ### Minor Changes
