@@ -27,6 +27,12 @@ const ROUTE_RULES = [
 		command: (match) => `/triage ${normalizeTrackedTaskRef(match[1])}${match[2] ? ` ${match[2].trim()}` : ""}`,
 	},
 	{
+		id: "delivery-unsupported-action-ref",
+		route: "delivery",
+		pattern: new RegExp(`^/?(?:implement|verify|fix|ship|deliver)\\s+${TRACKED_REF_PATTERN}(?:\\s+(.*))?$`, "i"),
+		command: () => null,
+	},
+	{
 		id: "delivery-stage-command",
 		route: "delivery",
 		pattern: /^\/?(frame|grill[- ]?with[- ]?docs|grill|plan|implement|verify|sync|refine)(?:\s+(.*))?$/i,
@@ -35,12 +41,6 @@ const ROUTE_RULES = [
 			const normalizedCmd = rawCmd.startsWith("grill") ? "grill-with-docs" : rawCmd;
 			return `/${normalizedCmd}${match[2] ? ` ${match[2].trim()}` : ""}`;
 		},
-	},
-	{
-		id: "delivery-unsupported-action-ref",
-		route: "delivery",
-		pattern: new RegExp(`^/?(?:implement|verify|fix|ship|deliver)\\s+${TRACKED_REF_PATTERN}(?:\\s+(.*))?$`, "i"),
-		command: () => null,
 	},
 	{
 		id: "notes-write-destination",
@@ -113,7 +113,7 @@ export function recommendNochestraRoute(input) {
 		};
 	}
 
-	if (matches.length === 1) {
+	if (routes.size === 1) {
 		const [{ rule, match }] = matches;
 		return {
 			kind: "route-recommendation",

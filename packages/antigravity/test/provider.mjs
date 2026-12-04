@@ -122,6 +122,73 @@ try {
   assert.equal(malformed.stopReason, "error");
   assert.match(malformed.errorMessage, /MALFORMED_FUNCTION_CALL/);
   assert.deepEqual(parameters, original, "conversion does not mutate caller schemas");
+  finishReason = "STOP";
+
+  // Replaying tool calls without thoughtSignature on Gemini 3+/4 injects skip_thought_signature_validator
+  const toolCallContext = {
+    messages: [
+      { role: "user", content: "Run check" },
+      {
+        role: "assistant",
+        provider: "other-provider",
+        model: "other-model",
+        content: [
+          { type: "toolCall", id: "call_123", name: "check", arguments: {} },
+        ],
+      },
+      { role: "toolResult", toolCallId: "call_123", toolName: "check", content: [{ type: "text", text: "done" }] },
+    ],
+  };
+  await streamAntigravity(ANTIGRAVITY_MODELS.find(m => m.id === "gemini-4-hydrogen"), toolCallContext, options).result();
+  assert.equal(sent.request.contents[1].parts[0].functionCall.name, "check");
+  assert.equal(sent.request.contents[1].parts[0].thoughtSignature, "skip_thought_signature_validator", "Gemini 4 injects skip_thought_signature_validator for unsigned calls");
+
+  // Replaying signed tool calls preserves the original signature
+  const signedToolCallContext = {
+    messages: [
+      { role: "user", content: "Run check" },
+      {
+        role: "assistant",
+        provider: "antigravity",
+        model: "gemini-4-hydrogen",
+        content: [
+          { type: "toolCall", id: "call_456", name: "check", arguments: {}, thoughtSignature: "dGVzdC1zaWduYXR1cmU=" },
+        ],
+      },
+      { role: "toolResult", toolCallId: "call_456", toolName: "check", content: [{ type: "text", text: "done" }] },
+    ],
+  };
+  await streamAntigravity(ANTIGRAVITY_MODELS.find(m => m.id === "gemini-4-hydrogen"), signedToolCallContext, options).result();
+  assert.equal(sent.request.contents[1].parts[0].thoughtSignature, "dGVzdC1zaWduYXR1cmU=", "valid thoughtSignature is preserved");
+
+  // Claude does not get thoughtSignature injected
+  await streamAntigravity(ANTIGRAVITY_MODELS.find(m => m.id === "claude-sonnet-5-5"), toolCallContext, options).result();
+  assert.equal(sent.request.contents[1].parts[0].thoughtSignature, undefined, "Claude does not receive thoughtSignature");
+
+  // Replay filtering mode converts unsigned tool calls to plain text observations
+  process.env.ANTIGRAVITY_FILTER_UNSIGNED_TOOL_CALLS = "true";
+  await streamAntigravity(ANTIGRAVITY_MODELS.find(m => m.id === "gemini-4-hydrogen"), toolCallContext, options).result();
+  delete process.env.ANTIGRAVITY_FILTER_UNSIGNED_TOOL_CALLS;
+  assert.match(sent.request.contents[1].parts[0].text, /omitted because its signature is unavailable/);
+  assert.match(sent.request.contents[2].parts[0].text, /Observation from `check`:\ndone/);
+
+  // Automatic retry with replay filtering when backend rejects with thought_signature error
+  let rejectedOnce = true;
+  globalThis.fetch = async (url, init) => {
+    if (url.includes("loadCodeAssist")) return Response.json({ project: "test" });
+    if (url.includes("fetchAvailableModels")) return Response.json(catalog);
+    sent = JSON.parse(init.body);
+    if (rejectedOnce) {
+      rejectedOnce = false;
+      return Response.json({ error: { message: "Function call is missing a thought_signature in functionCall parts." } }, { status: 400 });
+    }
+    return new Response(`data: {"response":{"candidates":[{"content":{"parts":[{"text":"OK_REPLAY_FILTERED"}]},"finishReason":"STOP"}]}}\n\n`);
+  };
+  const filteredRetryResult = await streamAntigravity(ANTIGRAVITY_MODELS.find(m => m.id === "gemini-4-hydrogen"), toolCallContext, options).result();
+  assert.equal(filteredRetryResult.stopReason, "stop");
+  assert.match(filteredRetryResult.content[0].text, /OK_REPLAY_FILTERED/);
+  assert.match(sent.request.contents[1].parts[0].text, /omitted because its signature is unavailable/);
+  assert.match(sent.request.contents[2].parts[0].text, /Observation from `check`:\ndone/);
 } finally {
   globalThis.fetch = originalFetch;
 }

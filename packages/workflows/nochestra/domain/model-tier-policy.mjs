@@ -1,5 +1,6 @@
 const OLLAMA_ORNITH = { provider: "ollama", name: "ornith:9b", contextWindow: 262144 };
 
+const GEMINI_4_HYDROGEN = { provider: "antigravity", name: "gemini-4-hydrogen", contextWindow: 1048576 };
 const GEMINI_38_FLASH = { provider: "antigravity", name: "gemini-3.8-flash", contextWindow: 1048576 };
 const GEMINI_35_FLASH = { provider: "antigravity", name: "gemini-3.5-flash", contextWindow: 1048576 };
 const GEMINI_31_PRO = { provider: "antigravity", name: "gemini-3.1-pro", contextWindow: 1048576 };
@@ -15,6 +16,7 @@ export const AVAILABLE_MODEL_TIERS = Object.freeze({
 		OLLAMA_ORNITH,
 	],
 	antigravity: [
+		GEMINI_4_HYDROGEN,
 		GEMINI_38_FLASH,
 		GEMINI_35_FLASH,
 		GEMINI_31_PRO,
@@ -47,6 +49,10 @@ const TYPO_ALIASES = [
 	["ornith", OLLAMA_ORNITH],
 	["ornith9", OLLAMA_ORNITH],
 	["ornith-9b", OLLAMA_ORNITH],
+	["hydrogen", GEMINI_4_HYDROGEN],
+	["4hydrogen", GEMINI_4_HYDROGEN],
+	["4-hydrogen", GEMINI_4_HYDROGEN],
+	["gemini-4-hydrogen", GEMINI_4_HYDROGEN],
 	["3.8flash", GEMINI_38_FLASH],
 	["3.8-flash", GEMINI_38_FLASH],
 	["38flash", GEMINI_38_FLASH],

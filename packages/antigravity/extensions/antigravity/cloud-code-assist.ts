@@ -24,10 +24,62 @@ import {
 import { getAntigravityRequestModelId, PROVIDER_ID } from "./models.js";
 
 const ANTIGRAVITY_SYSTEM_INSTRUCTION =
-	"You are a coding assistant. Be concise, practical, and tool-aware.";
+	"You are a coding assistant. Be concise, practical, and tool aware.";
 
 const ANTIGRAVITY_NO_PREAMBLE_INSTRUCTION =
 	'CRITICAL: NEVER output rule checks, formatting guidelines, constraint checklists (e.g. "No emdashes"), or your thinking/personality preambles in the final response. Output only the final response.';
+
+const SKIP_THOUGHT_SIGNATURE_VALIDATOR = "skip_thought_signature_validator";
+
+const base64SignaturePattern = /^[A-Za-z0-9+/]+={0,2}$/;
+function isValidThoughtSignature(signature?: string): boolean {
+	if (!signature || typeof signature !== "string" || signature.length === 0) return false;
+	if (signature === SKIP_THOUGHT_SIGNATURE_VALIDATOR) return true;
+	if (signature.length % 4 !== 0) return false;
+	return base64SignaturePattern.test(signature);
+}
+
+function geminiRequiresThoughtSignature(runtimeModel: string): boolean {
+	const lower = runtimeModel.toLowerCase();
+	if (!lower.startsWith("gemini-")) return false;
+	const match = lower.match(/^gemini-(\d+)/);
+	if (match) {
+		const major = Number.parseInt(match[1], 10);
+		return major >= 3;
+	}
+	return false;
+}
+
+function extractThoughtSignature(part: any): string | undefined {
+	if (!part || typeof part !== "object") return undefined;
+	const sig = part.thoughtSignature || part.thought_signature || part.functionCall?.thoughtSignature || part.functionCall?.thought_signature;
+	return typeof sig === "string" && sig.trim() ? sig.trim() : undefined;
+}
+
+function sanitizeSystemPrompt(text: string): string {
+	return text
+		.replace(
+			/^You are a coding assistant running inside [^.]*\.\s*Help users inspect files, run commands, and modify code\./i,
+			"You are a coding agent helping the user with their project.",
+		)
+		.replace(
+			/running inside pi(?:-bolt)?,\s*a coding agent harness/gi,
+			"running inside your development environment",
+		)
+		.replace(
+			/inside pi(?:-bolt)?,\s*a coding agent harness/gi,
+			"inside your development environment",
+		)
+		.replace(
+			/(coding assistant )running inside pi(?:-bolt)?(?=[.,!?;:\s]|$)(?!\.\w)/gi,
+			"$1running inside your development environment",
+		)
+		.replace(
+			/(coding agent )inside pi(?:-bolt)?(?=[.,!?;:\s]|$)(?!\.\w)/gi,
+			"$1inside your development environment",
+		)
+		.replace(/\bpractical,\s*and tool-aware\./gi, "practical, and tool aware.");
+}
 
 let _toolCallCounter = 0;
 
@@ -59,48 +111,134 @@ function asTextParts(content: unknown): any[] {
 	});
 }
 
-function convertMessages(model: any, context: any, runtimeModel: string): any[] {
+function convertMessages(model: any, context: any, runtimeModel: string, filterUnsigned = false): any[] {
 	const contents: any[] = [];
 	const messages = Array.isArray(context.messages) ? context.messages : [];
+	const requiresSig = geminiRequiresThoughtSignature(runtimeModel);
+	const droppedToolCallIds = new Set<string>();
+
 	for (const msg of messages) {
 		if (msg.role === "user") {
 			const parts = asTextParts(msg.content);
 			if (parts.length) contents.push({ role: "user", parts });
 		} else if (msg.role === "assistant") {
 			const parts: any[] = [];
+			const isSameModel = msg.provider === PROVIDER_ID && msg.model === model.id;
+			let sawUnsignedCall = false;
+
 			for (const block of msg.content || []) {
-				if (block.type === "text" && String(block.text || "").trim()) parts.push({ text: sanitizeText(block.text) });
-				else if (block.type === "thinking" && String(block.thinking || "").trim()) {
-					if (msg.provider === PROVIDER_ID && msg.model === model.id) parts.push({ thought: true, text: sanitizeText(block.thinking), ...(block.thinkingSignature ? { thoughtSignature: block.thinkingSignature } : {}) });
-					else parts.push({ text: sanitizeText(block.thinking) });
+				if (block.type === "text" && String(block.text || "").trim()) {
+					parts.push({ text: sanitizeText(block.text) });
+				} else if (block.type === "thinking" && String(block.thinking || "").trim()) {
+					if (isSameModel) {
+						const sig = block.thinkingSignature || block.thoughtSignature;
+						parts.push({
+							thought: true,
+							text: sanitizeText(block.thinking),
+							...(sig && isValidThoughtSignature(sig) ? { thoughtSignature: sig } : {}),
+						});
+					}
 				} else if (block.type === "toolCall") {
-					parts.push({
-						functionCall: {
-							name: block.name,
-							args: block.arguments ?? {},
-							...(toolCallIdNeeded(model.id, runtimeModel) ? { id: sanitizeToolCallId(block.id || "", block.name) } : {}),
-						},
-						...(block.thoughtSignature ? { thoughtSignature: block.thoughtSignature } : {}),
-					});
+					const ownSig = block.thoughtSignature || block.thought_signature;
+					const hasValidSig = Boolean(ownSig && isValidThoughtSignature(ownSig));
+
+					if (requiresSig && filterUnsigned && !hasValidSig) {
+						const callId = block.id || block.name;
+						if (callId) droppedToolCallIds.add(callId);
+						sawUnsignedCall = true;
+					} else {
+						const thoughtSignature = hasValidSig
+							? ownSig
+							: (requiresSig ? SKIP_THOUGHT_SIGNATURE_VALIDATOR : undefined);
+
+						parts.push({
+							functionCall: {
+								name: block.name,
+								args: block.arguments ?? {},
+								...(toolCallIdNeeded(model.id, runtimeModel) ? { id: sanitizeToolCallId(block.id || "", block.name) } : {}),
+							},
+							...(thoughtSignature ? { thoughtSignature } : {}),
+						});
+					}
 				}
+			}
+			if (!parts.length && sawUnsignedCall) {
+				parts.push({ text: "[Earlier tool call omitted because its signature is unavailable.]" });
 			}
 			if (parts.length) contents.push({ role: "model", parts });
 		} else if (msg.role === "toolResult") {
 			const content = Array.isArray(msg.content) ? msg.content : [];
 			const text = content.filter((c: any) => c.type === "text").map((c: any) => sanitizeText(c.text)).join("\n");
 			const responseText = text || (msg.isError ? "Tool failed" : "");
-			const part = {
-				functionResponse: {
-					name: msg.toolName,
-					response: msg.isError ? { error: responseText } : { output: responseText },
-					...(toolCallIdNeeded(model.id, runtimeModel) ? { id: sanitizeToolCallId(msg.toolCallId || "", msg.toolName) } : {}),
-				},
-			};
-			const last = contents[contents.length - 1];
-			if (last?.role === "user" && last.parts?.some((p: any) => p.functionResponse)) last.parts.push(part);
-			else contents.push({ role: "user", parts: [part] });
+			const imageParts = content
+				.filter((c: any) => c.type === "image")
+				.flatMap((c: any) => {
+					const data = c.data || c.source?.data;
+					const mimeType = c.mimeType || c.mediaType || c.source?.mediaType || "image/png";
+					return data ? [{ inlineData: { mimeType, data } }] : [];
+				});
+
+			const isDropped = Boolean(
+				(msg.toolCallId && droppedToolCallIds.has(msg.toolCallId)) ||
+				(msg.toolName && droppedToolCallIds.has(msg.toolName))
+			);
+
+			if (isDropped) {
+				const observationText = sanitizeText(`[Observation from \`${msg.toolName}\`:\n${responseText}]`);
+				contents.push({ role: "user", parts: [{ text: observationText }, ...imageParts] });
+			} else {
+				const part: any = {
+					functionResponse: {
+						name: msg.toolName,
+						response: msg.isError ? { error: responseText } : { output: responseText },
+						...(toolCallIdNeeded(model.id, runtimeModel) ? { id: sanitizeToolCallId(msg.toolCallId || "", msg.toolName) } : {}),
+					},
+				};
+				const last = contents[contents.length - 1];
+				if (last?.role === "user" && last.parts?.some((p: any) => p.functionResponse)) {
+					last.parts.push(part, ...imageParts);
+				} else {
+					contents.push({ role: "user", parts: [part, ...imageParts] });
+				}
+			}
 		}
 	}
+
+	if (toolCallIdNeeded(model.id, runtimeModel)) {
+		for (let index = 0; index < contents.length - 1; index += 1) {
+			const turn = contents[index];
+			if (turn?.role !== "model") continue;
+			const callParts = turn.parts.filter((p: any) => p.functionCall);
+			if (callParts.length === 0) continue;
+
+			let nextTurn = contents[index + 1];
+			if (!nextTurn || nextTurn.role !== "user") {
+				nextTurn = { role: "user", parts: [] };
+				contents.splice(index + 1, 0, nextTurn);
+			}
+
+			const responseParts = nextTurn.parts.filter((p: any) => p.functionResponse);
+			const nonResponseParts = nextTurn.parts.filter((p: any) => !p.functionResponse);
+			const existingIds = new Set(responseParts.map((p: any) => p.functionResponse.id).filter(Boolean));
+
+			for (const callPart of callParts) {
+				const callId = callPart.functionCall.id;
+				if (callId && !existingIds.has(callId)) {
+					responseParts.push({
+						functionResponse: {
+							name: callPart.functionCall.name,
+							id: callId,
+							response: { error: "Tool execution was interrupted before a result was recorded." },
+						},
+					});
+					existingIds.add(callId);
+				}
+			}
+
+			nextTurn.parts = [...responseParts, ...nonResponseParts];
+		}
+	}
+
 	return contents;
 }
 
@@ -147,7 +285,7 @@ function convertTools(tools: any[] | undefined, useLegacyParameters = false): an
 	];
 }
 
-function buildRequest(model: any, context: any, projectId: string, options: any, runtimeModel: string): any {
+function buildRequest(model: any, context: any, projectId: string, options: any, runtimeModel: string, filterUnsigned = false): any {
 	const promptParts: string[] = context.systemPrompt ? [context.systemPrompt] : [];
 	const sections = new Map<string, string>();
 	const activeTools = new Map<string, any>((context.tools || []).map((tool: any) => [tool.name, tool]));
@@ -163,9 +301,10 @@ function buildRequest(model: any, context: any, projectId: string, options: any,
 		for (const tool of message.toolsAdded || []) activeTools.set(tool.name, tool);
 	}
 	// shortcut: Cloud Code Assist rejects Pi's preamble and docs with 429; remove when the backend accepts them.
-	const systemPrompt = [...promptParts, ...[...sections].filter(([name]) => name !== "preamble" && name !== "docs").map(([, value]) => value)].filter(Boolean).join("\n\n");
+	const rawSystemPrompt = [...promptParts, ...[...sections].filter(([name]) => name !== "preamble" && name !== "docs").map(([, value]) => value)].filter(Boolean).join("\n\n");
+	const systemPrompt = rawSystemPrompt ? sanitizeSystemPrompt(rawSystemPrompt) : "";
 	const request: any = {
-		contents: convertMessages(model, context, runtimeModel),
+		contents: convertMessages(model, context, runtimeModel, filterUnsigned),
 		systemInstruction: {
 			role: "user",
 			parts: [
@@ -178,7 +317,7 @@ function buildRequest(model: any, context: any, projectId: string, options: any,
 	const generationConfig: any = {};
 	if (options?.temperature !== undefined) generationConfig.temperature = options.temperature;
 	if (options?.maxTokens !== undefined) generationConfig.maxOutputTokens = options.maxTokens;
-	else generationConfig.maxOutputTokens = Math.min(8192, model.maxTokens || 8192);
+	else generationConfig.maxOutputTokens = Math.min(65536, model.maxTokens || 65536);
 
 	// Thinking Config: Antigravity model IDs already encode their thinking variant in runtimeModel
 	// (e.g. claude-sonnet-5-5-low or gemini-3.5-flash-low). Sending thinkingConfig explicitly is rejected by the API.
@@ -287,6 +426,7 @@ async function streamResponse(response: Response, stream: AssistantMessageEventS
 	let started = false;
 	let currentBlock: any = null;
 	let hasContent = false;
+	let turnThoughtSignature: string | undefined;
 	const blocks = output.content;
 	const blockIndex = () => blocks.length - 1;
 	const ensureStarted = () => {
@@ -325,6 +465,9 @@ async function streamResponse(response: Response, stream: AssistantMessageEventS
 				throw new Error(`Antigravity response stopped with ${candidate.finishReason}`);
 			}
 			for (const part of candidate?.content?.parts || []) {
+				const sig = extractThoughtSignature(part);
+				if (sig) turnThoughtSignature = sig;
+
 				if (part.text !== undefined) {
 					hasContent = true;
 					const isThinking = part.thought === true;
@@ -338,11 +481,11 @@ async function streamResponse(response: Response, stream: AssistantMessageEventS
 					}
 					if (isThinking) {
 						currentBlock.thinking += part.text;
-						if (part.thoughtSignature) currentBlock.thinkingSignature = part.thoughtSignature;
+						if (sig) currentBlock.thinkingSignature = sig;
 						stream.push({ type: "thinking_delta", contentIndex: blockIndex(), delta: part.text, partial: output });
 					} else {
 						currentBlock.text += part.text;
-						if (part.thoughtSignature) currentBlock.textSignature = part.thoughtSignature;
+						if (sig) currentBlock.textSignature = sig;
 						stream.push({ type: "text_delta", contentIndex: blockIndex(), delta: part.text, partial: output });
 					}
 				}
@@ -350,7 +493,14 @@ async function streamResponse(response: Response, stream: AssistantMessageEventS
 					hasContent = true;
 					finishCurrent();
 					const rawId = part.functionCall.id || "";
-					const toolCall = { type: "toolCall" as const, id: sanitizeToolCallId(rawId, part.functionCall.name), name: part.functionCall.name || "", arguments: part.functionCall.args || {}, ...(part.thoughtSignature ? { thoughtSignature: part.thoughtSignature } : {}) };
+					const callSig = sig || turnThoughtSignature;
+					const toolCall = {
+						type: "toolCall" as const,
+						id: sanitizeToolCallId(rawId, part.functionCall.name),
+						name: part.functionCall.name || "",
+						arguments: part.functionCall.args || {},
+						...(callSig ? { thoughtSignature: callSig } : {}),
+					};
 					blocks.push(toolCall);
 					ensureStarted();
 					stream.push({ type: "toolcall_start", contentIndex: blockIndex(), partial: output });
@@ -405,7 +555,8 @@ export function streamAntigravity(model: any, context: any, options?: any): any 
 			
 			setLastResolvedRuntimeModel(runtimeModel);
 
-			const body = JSON.stringify(buildRequest(model, context, projectId, options || {}, runtimeModel));
+			let filterUnsigned = antigravityEnv("FILTER_UNSIGNED_TOOL_CALLS") === "true";
+			let body = JSON.stringify(buildRequest(model, context, projectId, options || {}, runtimeModel, filterUnsigned));
 			
 			// Claude interleaving beta header if using a Claude reasoning model
 			const isClaudeReasoning = model.id.startsWith("claude-") && model.reasoning;
@@ -437,6 +588,11 @@ export function streamAntigravity(model: any, context: any, options?: any): any 
 					setLastStatus(response.status);
 					if (response.ok) break;
 					lastText = await response.text();
+					if (response.status === 400 && !filterUnsigned && /thought_signature/i.test(lastText)) {
+						filterUnsigned = true;
+						body = JSON.stringify(buildRequest(model, context, projectId, options || {}, runtimeModel, true));
+						continue;
+					}
 					if (response.status === 429) break;
 					if (response.status === 404 && !discovered && lastAvailableModels) break;
 					if (![403, 404, 500, 502, 503, 504].includes(response.status)) break;

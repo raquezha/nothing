@@ -1,6 +1,6 @@
 {
   "defaultProvider": "antigravity",
-  "defaultModel": "gemini-3.8-flash",
+  "defaultModel": "gemini-4-hydrogen",
   "theme": "dracula-vibrant",
   "packages": [
     "npm:@heyhuynhgiabuu/pi-pretty"
