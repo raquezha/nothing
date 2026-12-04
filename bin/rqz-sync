@@ -59,11 +59,11 @@ in_progress_reason() {
 }
 
 has_secret_filename() {
-  git -C "$1" diff --cached --name-only | grep -Eiq '(^|/)(\.env|id_rsa|.*\.(pem|key))$'
+  grep -Eiq '(^|/)(\.env|id_rsa|.*\.(pem|key))$' < <(git -C "$1" diff --cached --name-only)
 }
 
 has_secret_content() {
-  git -C "$1" diff --cached -U0 | grep -Eiq '^\+.*(BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY|[A-Z_]*(TOKEN|SECRET|API_KEY|PASSWORD)=[^$])'
+  grep -Eiq '^\+.*(BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY|[A-Z_]*(TOKEN|SECRET|API_KEY|PASSWORD)=[^$])' < <(git -C "$1" diff --cached -U0)
 }
 
 commit_message() {
@@ -146,7 +146,7 @@ handle_repo() {
     print_row "stop" "$repo" "$reason"
     return 1
   fi
-  if git -C "$repo" diff --name-only --diff-filter=U | grep -q .; then
+  if grep -q . < <(git -C "$repo" diff --name-only --diff-filter=U); then
     print_row "stop" "$repo" "unmerged files"
     return 1
   fi

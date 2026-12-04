@@ -27,7 +27,7 @@ for arg in "$@"; do
       printf '\n\x1b[1m\x1b[38;5;208m[nothing] Environment Pulse\x1b[0m\n'
       printf '\x1b[38;5;244m--------------------------------------------------\x1b[0m\n'
       if command -v docker >/dev/null 2>&1; then
-        if docker ps --format '{{.Names}}' | grep -q "headroom"; then
+        if grep -q "headroom" < <(docker ps --format '{{.Names}}'); then
           printf '\x1b[1mHeadroom:\x1b[0m    \x1b[32mOnline\x1b[0m\n'
         else
           printf '\x1b[1mHeadroom:\x1b[0m    \x1b[31mOffline\x1b[0m\n'
